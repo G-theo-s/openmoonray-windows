@@ -1,0 +1,111 @@
+// Copyright 2026 theo-s | Gramoria
+// SPDX-License-Identifier: Apache-2.0
+// System V shared memory on Win32 named file mappings, stateless so it works across DLL boundaries:
+// the shm id IS the key, and the mapping is named "Local\moonray_shm_<id>", so any process that
+// knows the id can attach (as with System V). IPC_PRIVATE allocates a fresh id. The creating
+// side keeps its mapping handle open until IPC_RMID or process exit (Windows frees a mapping
+// when its last handle/view goes, which also covers crashed processes).
+#pragma once
+#include "ipc.h"
+#include "../winport_win32.h"
+#include <errno.h>
+#include <stdio.h>
+#include <time.h>
+
+#define SHM_RDONLY 010000
+#define SHM_R 0400
+#define SHM_W 0200
+
+struct shmid_ds {
+    struct ipc_perm shm_perm;
+    size_t shm_segsz;
+    time_t shm_atime;
+    time_t shm_dtime;
+    time_t shm_ctime;
+    pid_t shm_cpid;
+    pid_t shm_lpid;
+    unsigned long shm_nattch;
+};
+
+namespace winport_shm {
+inline void name(int id, char* out, size_t n) { snprintf(out, n, "Local\\moonray_shm_%08x", (unsigned)id); }
+inline HANDLE& lastCreated(int id)
+{
+    // Handles created in this module, indexed by a small hash; closed on IPC_RMID.
+    static HANDLE table[256] = {};
+    return table[(unsigned)id & 255u];
+}
+inline int freshId()
+{
+    static volatile LONG counter = 0;
+    const LONG c = InterlockedIncrement(&counter);
+    return (int)((((unsigned)GetCurrentProcessId() & 0xffffu) << 15) ^ ((unsigned)c & 0x7fffu) ^ 0x40000000u);
+}
+} // namespace winport_shm
+
+inline int shmget(key_t key, size_t size, int flags)
+{
+    char nm[64];
+    if (key == IPC_PRIVATE) {
+        key = winport_shm::freshId();
+        flags |= IPC_CREAT | IPC_EXCL;
+    }
+    winport_shm::name((int)key, nm, sizeof(nm));
+    if (!(flags & IPC_CREAT)) {
+        HANDLE h = ::OpenFileMappingA(FILE_MAP_READ, FALSE, nm);
+        if (!h) { errno = ENOENT; return -1; }
+        ::CloseHandle(h);
+        return (int)key;
+    }
+    const unsigned long long sz = size ? size : 1;
+    HANDLE h = ::CreateFileMappingA(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE,
+                                    (DWORD)(sz >> 32), (DWORD)(sz & 0xffffffffull), nm);
+    if (!h) { errno = ENOMEM; return -1; }
+    if (::GetLastError() == ERROR_ALREADY_EXISTS && (flags & IPC_EXCL)) {
+        ::CloseHandle(h);
+        errno = EEXIST;
+        return -1;
+    }
+    winport_shm::lastCreated((int)key) = h;
+    return (int)key;
+}
+
+inline void* shmat(int id, const void*, int flags)
+{
+    char nm[64];
+    winport_shm::name(id, nm, sizeof(nm));
+    const DWORD access = (flags & SHM_RDONLY) ? FILE_MAP_READ : FILE_MAP_ALL_ACCESS;
+    HANDLE h = ::OpenFileMappingA(access, FALSE, nm);
+    if (!h) { errno = EINVAL; return (void*)-1; }
+    void* p = ::MapViewOfFile(h, access, 0, 0, 0);
+    ::CloseHandle(h);
+    if (!p) { errno = EACCES; return (void*)-1; }
+    return p;
+}
+
+inline int shmdt(const void* addr) { return ::UnmapViewOfFile(addr) ? 0 : (errno = EINVAL, -1); }
+
+inline int shmctl(int id, int cmd, struct shmid_ds* buf)
+{
+    if (cmd == IPC_RMID) {
+        HANDLE& h = winport_shm::lastCreated(id);
+        if (h) { ::CloseHandle(h); h = nullptr; }
+        return 0;
+    }
+    if (cmd == IPC_STAT && buf) {
+        void* p = shmat(id, nullptr, SHM_RDONLY);
+        if (p == (void*)-1) return -1;
+        MEMORY_BASIC_INFORMATION mbi;
+        ::VirtualQuery(p, &mbi, sizeof(mbi));
+        memset(buf, 0, sizeof(*buf));
+        buf->shm_perm.key = id;
+        buf->shm_perm.mode = 0666;
+        buf->shm_segsz = mbi.RegionSize;
+        buf->shm_nattch = 1;
+        buf->shm_cpid = 0;
+        shmdt(p);
+        return 0;
+    }
+    errno = EINVAL;
+    return -1;
+}

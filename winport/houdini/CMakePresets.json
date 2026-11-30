@@ -1,0 +1,54 @@
+{
+    "version": 4,
+    "configurePresets": [
+        {
+            "name": "houdini-environment",
+            "hidden": true,
+            "generator": "Ninja",
+            "environment": {
+                "OMR_ROOT"          : "${sourceParentDir}/../..",
+                "DEPS_ROOT"         : "$env{OMR_ROOT}/installs",
+                "CMAKE_MODULES_ROOT": "${sourceParentDir}/../cmake_modules",
+                "CPPUNIT_ROOT"      : "$env{DEPS_ROOT}",
+                "JSONCPP_ROOT"      : "$env{DEPS_ROOT}",
+                "LIBCURL_ROOT"      : "$env{DEPS_ROOT}",
+                "LOG4CPLUS_ROOT"    : "$env{DEPS_ROOT}",
+                "LUA_DIR"           : "$env{DEPS_ROOT}",
+                "OPENSUBDIV_ROOT"   : "$env{DEPS_ROOT}",
+                "OPENVDB_ROOT"      : "$env{DEPS_ROOT}",
+                "OPTIX_ROOT"        : "$env{DEPS_ROOT}/optix",
+                "PATH"              : "$env{DEPS_ROOT}/llvm/bin;$env{DEPS_ROOT}/bin;$env{DEPS_ROOT}/lib;$env{OMR_ROOT}/installs/openmoonray/bin;$penv{PATH}"
+            },
+            "cacheVariables": {
+                "OMR_DEPS_ROOT"      : "$env{DEPS_ROOT}",
+                "MOONRAY_ROOT"       : "$env{OMR_ROOT}/installs/openmoonray",
+                "CMAKE_ISPC_COMPILER": "$env{DEPS_ROOT}/bin/ispc.exe",
+                "MOONRAY_USE_OPTIX"  : "YES"
+            }
+        },
+        {
+            "name": "houdini-22.0",
+            "displayName": "Houdini 22.0",
+            "inherits": "houdini-environment",
+            "binaryDir": "$env{OMR_ROOT}/build-houdini-22.0",
+            "cacheVariables": {
+                "HOUDINI_VERSION"     : "22.0",
+                "CMAKE_INSTALL_PREFIX": "$env{OMR_ROOT}/installs/houdini-22.0"
+            }
+        },
+        {
+            "name": "houdini-21.0",
+            "displayName": "Houdini 21.0",
+            "inherits": "houdini-environment",
+            "binaryDir": "$env{OMR_ROOT}/build-houdini-21.0",
+            "cacheVariables": {
+                "HOUDINI_VERSION"     : "21.0",
+                "CMAKE_INSTALL_PREFIX": "$env{OMR_ROOT}/installs/houdini-21.0"
+            }
+        }
+    ],
+    "buildPresets": [
+        { "name": "houdini-22.0", "configurePreset": "houdini-22.0" },
+        { "name": "houdini-21.0", "configurePreset": "houdini-21.0" }
+    ]
+}

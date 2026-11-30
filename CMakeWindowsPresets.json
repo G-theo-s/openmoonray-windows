@@ -1,0 +1,77 @@
+{
+    "version": 4,
+    "configurePresets": [
+        {
+            "name": "windows-environment",
+            "hidden": true,
+            "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
+            "generator": "Ninja",
+            "environment": {
+                "CC"                : "clang-cl",
+                "CXX"               : "clang-cl",
+                "DEPS_ROOT"         : "${sourceParentDir}/installs",
+                "BUILD_DIR"         : "${sourceParentDir}/build",
+                "CMAKE_MODULES_ROOT": "${sourceDir}/cmake_modules",
+                "CPPUNIT_ROOT"      : "$env{DEPS_ROOT}",
+                "JSONCPP_ROOT"      : "$env{DEPS_ROOT}",
+                "LIBCURL_ROOT"      : "$env{DEPS_ROOT}",
+                "LOG4CPLUS_ROOT"    : "$env{DEPS_ROOT}",
+                "LUA_DIR"           : "$env{DEPS_ROOT}",
+                "OPENSUBDIV_ROOT"   : "$env{DEPS_ROOT}",
+                "OPENVDB_ROOT"      : "$env{DEPS_ROOT}",
+                "OPTIX_ROOT"        : "$env{DEPS_ROOT}/optix",
+                "PATH"              : "$env{DEPS_ROOT}/llvm/bin;$env{DEPS_ROOT}/bin;$env{DEPS_ROOT}/lib;$penv{PATH}"
+            },
+            "cacheVariables": {
+                "CMAKE_ISPC_COMPILER"         : "$env{DEPS_ROOT}/bin/ispc.exe",
+                "CMAKE_PREFIX_PATH"           : "$env{DEPS_ROOT}",
+                "CMAKE_MODULE_PATH"           : "${sourceDir}/winport/cmake",
+                "CMAKE_PROJECT_INCLUDE_BEFORE": "${sourceDir}/winport/cmake/winport_prelude.cmake",
+                "CMAKE_MSVC_RUNTIME_LIBRARY"  : "MultiThreadedDLL",
+                "CMAKE_POLICY_DEFAULT_CMP0074": "NEW",
+                "CMAKE_POLICY_DEFAULT_CMP0091": "NEW",
+                "BUILD_TESTING"               : "OFF",
+                "Python_ROOT_DIR"             : "$env{DEPS_ROOT}/python",
+                "BOOST_PYTHON_COMPONENT_NAME" : "python313",
+                "SCENE_RDL2_BUILD_PYTHON"     : "ON",
+                "MATERIALXSHADERS_BUILD_PYTHON": "OFF",
+                "MOONSHINEUSD_USD_PYTHON"     : "OFF"
+            }
+        },
+        {
+            "name": "windows-release-cpu",
+            "displayName": "Windows Release (CPU only, no CUDA)",
+            "inherits": "windows-environment",
+            "binaryDir": "$env{BUILD_DIR}",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE"            : "Release",
+                "CMAKE_INSTALL_PREFIX"        : "${sourceParentDir}/installs/openmoonray",
+                "OMR_WINPORT_RELEASE"         : "ON",
+                "OMR_DEPS_ROOT"               : "$env{DEPS_ROOT}",
+                "OMR_PYTHON_EMBED_ZIP"        : "$env{DEPS_ROOT}/python-embed.zip",
+                "BUILD_HYDRA"                 : "OFF",
+                "BUILD_ARRAS_DISTRIBUTED"     : "OFF",
+                "BUILD_MATERIALX_SHADERS"     : "ON",
+                "MOONRAY_GUI_BUILD_QT"        : "OFF",
+                "MOONRAY_GUI_IMGUI_SOURCE_DIR": "$env{DEPS_ROOT}/src/imgui",
+                "Qt5_DIR"                     : "$env{DEPS_ROOT}/qt5/lib/cmake/Qt5",
+                "MOONRAY_USE_OPTIX"           : "NO"
+            }
+        },
+        {
+            "name": "windows-release",
+            "displayName": "Windows Release (XPU and OptiX: CUDA 12 Toolkit)",
+            "inherits": "windows-release-cpu",
+            "cacheVariables": {
+                "MOONRAY_USE_OPTIX"   : "YES",
+                "CUDAToolkit_ROOT"    : "$env{CUDA_PATH}",
+                "CMAKE_CUDA_COMPILER" : "$env{CUDA_PATH}/bin/nvcc.exe",
+                "CMAKE_CUDA_FLAGS"    : "-allow-unsupported-compiler -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"
+            }
+        }
+    ],
+    "buildPresets": [
+        { "name": "windows-release",     "configurePreset": "windows-release",     "targets": ["install"] },
+        { "name": "windows-release-cpu", "configurePreset": "windows-release-cpu", "targets": ["install"] }
+    ]
+}

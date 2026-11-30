@@ -1,7 +1,9 @@
 # Copyright 2023-2025 DreamWorks Animation LLC
 # SPDX-License-Identifier: Apache-2.0
 
-add_subdirectory(hydra)
+if (NOT DEFINED BUILD_HYDRA OR BUILD_HYDRA)
+    add_subdirectory(hydra)
+endif()
 add_subdirectory(mcrt_denoise)
 add_subdirectory(moonray)
 add_subdirectory(moonray_arras)

@@ -47,6 +47,8 @@ if(ABI_SET_VERSION)
 endif()
 
 option(BUILD_MATERIALX_SHADERS "Whether or not to build MaterialX map shaders" OFF)
+option(BUILD_HYDRA "Whether or not to build the Hydra render delegate and Sdr plugins" ON)
+option(BUILD_ARRAS_DISTRIBUTED "Whether or not to build Arras distributed rendering (node, coordinator)" ON)
 
 # ================================================
 # Build Type

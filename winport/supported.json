@@ -1,0 +1,21 @@
+{
+  "moonray": "v2026.29.1",
+  "windows": {
+    "name": "Windows 10 version 1903 or later, or Windows 11",
+    "min_build": 18362,
+    "architecture": "x64"
+  },
+  "cpu": {
+    "name": "x86-64 with AVX2",
+    "features": ["AVX2"]
+  },
+  "gpu": {
+    "required": false,
+    "name": "NVIDIA GPU with driver 527.41 or later (CUDA 12)",
+    "used_for": "XPU mode and the OptiX denoiser"
+  },
+  "houdini": [
+    { "version": "22.0", "min_build": "22.0.429", "usd": "26.05", "python": "3.13" },
+    { "version": "21.0", "min_build": "21.0.512", "usd": "25.05", "python": "3.11" }
+  ]
+}

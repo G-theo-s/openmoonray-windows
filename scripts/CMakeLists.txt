@@ -4,6 +4,11 @@
 install(FILES setup.sh
     DESTINATION scripts)
 
+if (WIN32)
+    install(FILES setup.ps1 setup.bat
+        DESTINATION scripts)
+endif()
+
 install(FILES macOS/setupHoudini.sh
     DESTINATION scripts/macOS)
 
