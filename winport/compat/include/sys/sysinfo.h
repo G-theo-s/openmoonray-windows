@@ -25,7 +25,7 @@ inline int sysinfo(struct sysinfo* info)
     ms.dwLength = sizeof(ms);
     if (!info || !::GlobalMemoryStatusEx(&ms)) return -1;
     *info = {};
-    info->uptime = (long)(::GetTickCount64() / 1000ull);
+    info->uptime = static_cast<long>(::GetTickCount64() / 1000ull);
     info->totalram = ms.ullTotalPhys;
     info->freeram = ms.ullAvailPhys;
     info->totalswap = ms.ullTotalPageFile - ms.ullTotalPhys;

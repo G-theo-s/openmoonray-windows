@@ -23,7 +23,7 @@ inline struct passwd* getpwuid(uid_t)
     static thread_local char dir[MAX_PATH];
     static thread_local char empty[1] = {0};
     static thread_local struct passwd pw;
-    DWORD n = (DWORD)sizeof(name);
+    DWORD n = static_cast<DWORD>(sizeof(name));
     if (!::GetUserNameA(name, &n)) strcpy(name, "user");
     const char* home = getenv("USERPROFILE");
     strncpy(dir, home ? home : "C:\\", sizeof(dir) - 1);

@@ -42,12 +42,20 @@ inline int sigemptyset(sigset_t* s) { s->bits = 0; return 0; }
 inline int sigfillset(sigset_t* s) { s->bits = ~0ull; return 0; }
 inline int sigaddset(sigset_t* s, int n) { s->bits |= (1ull << (n & 63)); return 0; }
 inline int sigdelset(sigset_t* s, int n) { s->bits &= ~(1ull << (n & 63)); return 0; }
-inline int sigismember(const sigset_t* s, int n) { return (int)((s->bits >> (n & 63)) & 1ull); }
+inline int sigismember(const sigset_t* s, int n) { return static_cast<int>((s->bits >> (n & 63)) & 1ull); }
 
 #define SA_RESTART 0x10000000
 #define SA_SIGINFO 0x00000004
 #define SA_RESETHAND 0x80000000
-typedef struct { int si_signo; int si_errno; int si_code; pid_t si_pid; uid_t si_uid; void* si_addr; int si_status; } siginfo_t;
+typedef struct {
+    int si_signo;
+    int si_errno;
+    int si_code;
+    pid_t si_pid;
+    uid_t si_uid;
+    void* si_addr;
+    int si_status;
+} siginfo_t;
 struct sigaction {
     winport_sighandler_t sa_handler;
     void (*sa_sigaction)(int, siginfo_t*, void*);
@@ -93,14 +101,15 @@ inline int pthread_sigmask(int how, const sigset_t* s, sigset_t* old) { return s
 
 inline int kill(pid_t pid, int sig)
 {
-    HANDLE h = ::OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, (DWORD)pid);
+    HANDLE h = ::OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid));
     if (!h) { errno = ESRCH; return -1; }
     int rc = 0;
     if (sig == 0) {
         DWORD code = 0;
         if (!::GetExitCodeProcess(h, &code) || code != STILL_ACTIVE) { errno = ESRCH; rc = -1; }
     } else if (sig == SIGKILL || sig == SIGTERM || sig == SIGINT || sig == SIGQUIT || sig == SIGHUP) {
-        if (!::TerminateProcess(h, 128u + (unsigned)sig)) { errno = EPERM; rc = -1; }
+        // exit code 128 + signal, as a shell reports a process killed by a signal
+        if (!::TerminateProcess(h, 128u + static_cast<UINT>(sig))) { errno = EPERM; rc = -1; }
     }
     ::CloseHandle(h);
     return rc;

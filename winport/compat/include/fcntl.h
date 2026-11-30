@@ -34,7 +34,7 @@ inline int fcntl(int fd, int cmd, ...)
         return 0;
     case F_SETFL: {
         u_long nonblocking = (arg & O_NONBLOCK) ? 1 : 0;
-        if (::ioctlsocket((SOCKET)fd, FIONBIO, &nonblocking) != 0) { errno = EBADF; return -1; }
+        if (::ioctlsocket(static_cast<SOCKET>(fd), FIONBIO, &nonblocking) != 0) { errno = EBADF; return -1; }
         return 0;
     }
     default:

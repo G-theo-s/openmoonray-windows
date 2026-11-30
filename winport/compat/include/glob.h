@@ -33,7 +33,15 @@ inline void globfree(glob_t* g)
     g->gl_pathc = 0;
 }
 
-inline int winport_glob_cmp(const void* a, const void* b) { return strcmp(*(char* const*)a, *(char* const*)b); }
+inline int winport_glob_cmp(const void* a, const void* b)
+{
+    return strcmp(*static_cast<char* const*>(a), *static_cast<char* const*>(b));
+}
+
+inline int winport_glob_lower(char c)
+{
+    return tolower(static_cast<unsigned char>(c));
+}
 
 // '*' and '?' against the long file name, case-insensitive like the file system. FindFirstFile also
 // matches 8.3 short names ("*.tx" can find "a.txt" through "A~1.TXT"), which glob() must not.
@@ -43,7 +51,11 @@ inline bool winport_glob_match(const char* pat, const char* name)
     const char* resume = nullptr;
     while (*name) {
         if (*pat == '*') { star = pat++; resume = name; continue; }
-        if (*pat == '?' || (*pat && tolower((unsigned char)*pat) == tolower((unsigned char)*name))) { ++pat; ++name; continue; }
+        if (*pat == '?' || (*pat && winport_glob_lower(*pat) == winport_glob_lower(*name))) {
+            ++pat;
+            ++name;
+            continue;
+        }
         if (!star) return false;
         pat = star + 1;
         name = ++resume;
@@ -65,7 +77,11 @@ inline int glob(const char* pattern, int flags, int (*)(const char*, int), glob_
     const char* slash = nullptr;
     for (const char* p = pat; *p; ++p) if (*p == '/' || *p == '\\') slash = p;
     char dir[MAX_PATH * 2] = "";
-    if (slash) { memcpy(dir, pat, (size_t)(slash - pat + 1)); dir[slash - pat + 1] = '\0'; }
+    if (slash) {
+        const size_t dirLength = static_cast<size_t>(slash - pat + 1);
+        memcpy(dir, pat, dirLength);
+        dir[dirLength] = '\0';
+    }
 
     g->gl_pathc = 0;
     g->gl_pathv = nullptr;
@@ -78,12 +94,12 @@ inline int glob(const char* pattern, int flags, int (*)(const char*, int), glob_
             if (!winport_glob_match(slash ? slash + 1 : pat, fd.cFileName)) continue;
             if (g->gl_pathc + 1 >= cap) {
                 cap = cap ? cap * 2 : 16;
-                char** nv = (char**)realloc(g->gl_pathv, cap * sizeof(char*));
+                char** nv = static_cast<char**>(realloc(g->gl_pathv, cap * sizeof(char*)));
                 if (!nv) { ::FindClose(h); globfree(g); return GLOB_NOSPACE; }
                 g->gl_pathv = nv;
             }
             const size_t n = strlen(dir) + strlen(fd.cFileName) + 2;
-            char* s = (char*)malloc(n);
+            char* s = static_cast<char*>(malloc(n));
             snprintf(s, n, "%s%s%s", dir, fd.cFileName,
                      ((flags & GLOB_MARK) && (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) ? "/" : "");
             g->gl_pathv[g->gl_pathc++] = s;
@@ -92,7 +108,7 @@ inline int glob(const char* pattern, int flags, int (*)(const char*, int), glob_
     }
     if (g->gl_pathc == 0) {
         if (flags & GLOB_NOCHECK) {
-            g->gl_pathv = (char**)calloc(2, sizeof(char*));
+            g->gl_pathv = static_cast<char**>(calloc(2, sizeof(char*)));
             g->gl_pathv[0] = _strdup(pattern);
             g->gl_pathc = 1;
             return 0;

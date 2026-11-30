@@ -67,6 +67,12 @@ cmake --build --preset houdini-22.0
 This writes `C:\MoonRay\installs\houdini-22.0\moonray.json`. Copy it into
 `%USERPROFILE%\Documents\houdini22.0\packages`, or point `HOUDINI_PACKAGE_DIR` at its folder.
 
+To build the installer from these installs (needs [Inno Setup](https://jrsoftware.org/isinfo.php) 6.3 or
+later), run this in PowerShell; it writes `C:\MoonRay\installer\MoonRay-<version>-windows-x64-setup.exe`:
+```bat
+powershell -ExecutionPolicy Bypass -File C:\MoonRay\openmoonray\winport\installer\stage.ps1 -Core C:\MoonRay\installs\openmoonray
+```
+
 ---
 ### Step 6. Run/Test
 ```bat

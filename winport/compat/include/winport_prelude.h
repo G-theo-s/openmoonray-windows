@@ -103,7 +103,11 @@ inline char* strerror_r(int errnum, char* buf, size_t buflen)
 inline int malloc_trim(size_t) { return 0; }
 // POSIX sleeps (also used by files that only got <unistd.h> transitively on Linux).
 inline int usleep(useconds_t usec) { std::this_thread::sleep_for(std::chrono::microseconds(usec)); return 0; }
-inline unsigned int sleep(unsigned int seconds) { std::this_thread::sleep_for(std::chrono::seconds(seconds)); return 0; }
+inline unsigned int sleep(unsigned int seconds)
+{
+    std::this_thread::sleep_for(std::chrono::seconds(seconds));
+    return 0;
+}
 inline int nanosleep(const struct timespec* req, struct timespec* rem)
 {
     std::this_thread::sleep_for(std::chrono::seconds(req->tv_sec) + std::chrono::nanoseconds(req->tv_nsec));
@@ -133,12 +137,15 @@ inline struct tm* localtime_r(const time_t* t, struct tm* out) { return localtim
 inline struct tm* gmtime_r(const time_t* t, struct tm* out) { return gmtime_s(out, t) == 0 ? out : nullptr; }
 inline int clock_gettime(clockid_t id, struct timespec* ts)
 {
-    using namespace std::chrono;
-    const auto d = (id == CLOCK_REALTIME) ? system_clock::now().time_since_epoch()
-                                          : duration_cast<system_clock::duration>(steady_clock::now().time_since_epoch());
-    const auto ns = duration_cast<nanoseconds>(d).count();
-    ts->tv_sec = (time_t)(ns / 1000000000LL);
-    ts->tv_nsec = (long)(ns % 1000000000LL);
+    namespace chrono = std::chrono;
+    constexpr long long nanosecondsPerSecond = 1000000000LL;
+    const auto sinceEpoch = (id == CLOCK_REALTIME)
+                          ? chrono::system_clock::now().time_since_epoch()
+                          : chrono::duration_cast<chrono::system_clock::duration>(
+                                chrono::steady_clock::now().time_since_epoch());
+    const auto ns = chrono::duration_cast<chrono::nanoseconds>(sinceEpoch).count();
+    ts->tv_sec = static_cast<time_t>(ns / nanosecondsPerSecond);
+    ts->tv_nsec = static_cast<long>(ns % nanosecondsPerSecond);
     return 0;
 }
 #endif

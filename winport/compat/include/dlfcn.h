@@ -14,7 +14,7 @@
 #define RTLD_LOCAL 0x0000
 #define RTLD_NODELETE 0x1000
 #define RTLD_NOLOAD 0x0004
-#define RTLD_DEFAULT ((void*)0)
+#define RTLD_DEFAULT nullptr
 
 namespace winport_dl {
 inline char* errbuf() { static thread_local char buf[512] = {0}; return buf; }
@@ -22,7 +22,7 @@ inline void setError(const char* what, const char* arg)
 {
     char sys[256] = {0};
     ::FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, nullptr, ::GetLastError(),
-                     0, sys, (DWORD)sizeof(sys), nullptr);
+                     0, sys, static_cast<DWORD>(sizeof(sys)), nullptr);
     for (char* p = sys; *p; ++p) if (*p == '\r' || *p == '\n') *p = ' ';
     snprintf(errbuf(), 512, "%s(%s): %s", what, arg ? arg : "", sys);
 }
@@ -30,7 +30,7 @@ inline void setError(const char* what, const char* arg)
 
 inline void* dlopen(const char* file, int flags)
 {
-    if (!file) return (void*)::GetModuleHandleA(nullptr);
+    if (!file) return ::GetModuleHandleA(nullptr);
     char path[MAX_PATH * 2];
     strncpy(path, file, sizeof(path) - 1);
     path[sizeof(path) - 1] = '\0';
@@ -43,13 +43,13 @@ inline void* dlopen(const char* file, int flags)
         h = ::LoadLibraryExA(path, nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
     }
     if (!h) winport_dl::setError("dlopen", file);
-    return (void*)h;
+    return h;
 }
 
 inline void* dlsym(void* handle, const char* name)
 {
-    HMODULE h = handle ? (HMODULE)handle : ::GetModuleHandleA(nullptr);
-    void* p = (void*)::GetProcAddress(h, name);
+    HMODULE h = handle ? static_cast<HMODULE>(handle) : ::GetModuleHandleA(nullptr);
+    void* p = reinterpret_cast<void*>(::GetProcAddress(h, name));
     if (!p) winport_dl::setError("dlsym", name);
     return p;
 }
@@ -57,7 +57,7 @@ inline void* dlsym(void* handle, const char* name)
 inline int dlclose(void* handle)
 {
     if (!handle) return 0;
-    if (!::FreeLibrary((HMODULE)handle)) {
+    if (!::FreeLibrary(static_cast<HMODULE>(handle))) {
         winport_dl::setError("dlclose", "");
         return -1;
     }
@@ -86,12 +86,12 @@ inline int dladdr(const void* addr, Dl_info* info)
     static thread_local char name[MAX_PATH];
     HMODULE h = nullptr;
     if (!::GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                              (LPCSTR)addr, &h)) {
+                              static_cast<LPCSTR>(addr), &h)) {
         return 0;
     }
     ::GetModuleFileNameA(h, name, MAX_PATH);
     info->dli_fname = name;
-    info->dli_fbase = (void*)h;
+    info->dli_fbase = h;
     info->dli_sname = nullptr;
     info->dli_saddr = nullptr;
     return 1;

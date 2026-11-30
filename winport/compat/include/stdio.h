@@ -19,7 +19,7 @@ inline intptr_t getline(char** lineptr, size_t* n, FILE* stream)
     if (!lineptr || !n || !stream) return -1;
     if (!*lineptr || *n == 0) {
         *n = 256;
-        *lineptr = (char*)realloc(*lineptr, *n);
+        *lineptr = static_cast<char*>(realloc(*lineptr, *n));
         if (!*lineptr) return -1;
     }
     size_t len = 0;
@@ -27,16 +27,16 @@ inline intptr_t getline(char** lineptr, size_t* n, FILE* stream)
     while ((c = fgetc(stream)) != EOF) {
         if (len + 2 > *n) {
             const size_t grow = *n * 2;
-            char* p = (char*)realloc(*lineptr, grow);
+            char* p = static_cast<char*>(realloc(*lineptr, grow));
             if (!p) return -1;
             *lineptr = p;
             *n = grow;
         }
-        (*lineptr)[len++] = (char)c;
+        (*lineptr)[len++] = static_cast<char>(c);
         if (c == '\n') break;
     }
     if (len == 0) return -1;
     (*lineptr)[len] = '\0';
-    return (intptr_t)len;
+    return static_cast<intptr_t>(len);
 }
 #endif

@@ -18,7 +18,9 @@ inline char* __cxa_demangle(const char* mangled, char* outputBuffer, size_t* len
     if (strncmp(s, "class ", 6) == 0) s += 6;
     else if (strncmp(s, "struct ", 7) == 0) s += 7;
     const size_t n = strlen(s) + 1;
-    char* out = (outputBuffer && length && *length >= n) ? outputBuffer : (char*)realloc(outputBuffer, n);
+    // the caller frees the result with free(), so it must come from the C heap
+    char* out = (outputBuffer && length && *length >= n) ? outputBuffer
+                                                          : static_cast<char*>(realloc(outputBuffer, n));
     if (!out) {
         if (status) *status = -1;
         return nullptr;

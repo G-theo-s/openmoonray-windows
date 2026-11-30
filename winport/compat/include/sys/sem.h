@@ -35,13 +35,16 @@ struct semid_ds {
 };
 
 namespace winport_sem {
-inline void name(int id, char* out, size_t n) { snprintf(out, n, "Local\\moonray_sem_%08x", (unsigned)id); }
+inline void name(int id, char* out, size_t n)
+{
+    snprintf(out, n, "Local\\moonray_sem_%08x", static_cast<unsigned>(id));
+}
 inline HANDLE open(int id, bool create)
 {
     char nm[64];
     name(id, nm, sizeof(nm));
-    HANDLE h = create ? ::CreateMutexA(nullptr, FALSE, nm) : ::OpenMutexA(SYNCHRONIZE | MUTEX_MODIFY_STATE, FALSE, nm);
-    return h;
+    return create ? ::CreateMutexA(nullptr, FALSE, nm)
+                  : ::OpenMutexA(SYNCHRONIZE | MUTEX_MODIFY_STATE, FALSE, nm);
 }
 inline int wait(int id, DWORD ms)
 {
@@ -50,18 +53,23 @@ inline int wait(int id, DWORD ms)
     const DWORD r = ::WaitForSingleObject(h, ms);
     ::CloseHandle(h);
     if (r == WAIT_OBJECT_0 || r == WAIT_ABANDONED) return 0;
-    errno = (ms == 0) ? EAGAIN : EAGAIN;
+    errno = EAGAIN;
     return -1;
 }
 } // namespace winport_sem
 
 inline int semget(key_t key, int, int flags)
 {
-    const int id = (key == IPC_PRIVATE) ? (int)(::GetTickCount() ^ ((unsigned)::GetCurrentProcessId() << 12)) : (int)key;
+    const unsigned pid = static_cast<unsigned>(::GetCurrentProcessId());
+    const int id = (key == IPC_PRIVATE) ? static_cast<int>(::GetTickCount() ^ (pid << 12)) : static_cast<int>(key);
     if (flags & IPC_CREAT) {
         HANDLE h = winport_sem::open(id, true);
         if (!h) { errno = ENOMEM; return -1; }
-        if (::GetLastError() == ERROR_ALREADY_EXISTS && (flags & IPC_EXCL)) { ::CloseHandle(h); errno = EEXIST; return -1; }
+        if (::GetLastError() == ERROR_ALREADY_EXISTS && (flags & IPC_EXCL)) {
+            ::CloseHandle(h);
+            errno = EEXIST;
+            return -1;
+        }
         // Intentionally kept open for the process lifetime so the named mutex persists (like a SysV set).
         return id;
     }
@@ -89,7 +97,7 @@ inline int semop(int id, struct sembuf* ops, size_t n)
 inline int semtimedop(int id, struct sembuf* ops, size_t n, const struct timespec* timeout)
 {
     if (!timeout) return semop(id, ops, n);
-    const DWORD ms = (DWORD)(timeout->tv_sec * 1000 + timeout->tv_nsec / 1000000);
+    const DWORD ms = static_cast<DWORD>(timeout->tv_sec * 1000 + timeout->tv_nsec / 1000000);
     for (size_t i = 0; i < n; ++i) {
         if (ops[i].sem_op < 0) {
             if (winport_sem::wait(id, ms) != 0) return -1;

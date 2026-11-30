@@ -11,15 +11,20 @@ struct timezone { int tz_minuteswest; int tz_dsttime; };
 
 inline int gettimeofday(struct timeval* tv, void*)
 {
-    using namespace std::chrono;
-    const auto us = duration_cast<microseconds>(system_clock::now().time_since_epoch()).count();
-    tv->tv_sec = (long)(us / 1000000LL);
-    tv->tv_usec = (long)(us % 1000000LL);
+    namespace chrono = std::chrono;
+    constexpr long long microsecondsPerSecond = 1000000LL;
+    const auto us = chrono::duration_cast<chrono::microseconds>(chrono::system_clock::now().time_since_epoch()).count();
+    tv->tv_sec = static_cast<long>(us / microsecondsPerSecond);
+    tv->tv_usec = static_cast<long>(us % microsecondsPerSecond);
     return 0;
 }
 
 // Winsock's timeval has 32-bit `long tv_sec`, but localtime() takes time_t*: accept both.
-inline struct tm* localtime(const long* t) { const time_t tt = (time_t)*t; return ::localtime(&tt); }
+inline struct tm* localtime(const long* t)
+{
+    const time_t tt = static_cast<time_t>(*t);
+    return ::localtime(&tt);
+}
 
 #ifndef timeradd
 #define timeradd(a, b, r) do { (r)->tv_sec = (a)->tv_sec + (b)->tv_sec; (r)->tv_usec = (a)->tv_usec + (b)->tv_usec; \

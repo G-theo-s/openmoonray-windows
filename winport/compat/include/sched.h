@@ -18,7 +18,7 @@ typedef struct { unsigned long long bits[CPU_SETSIZE / 64]; } cpu_set_t;
 inline int winport_cpu_count(const cpu_set_t* s)
 {
     int n = 0;
-    for (int i = 0; i < CPU_SETSIZE / 64; ++i) n += (int)__popcnt64(s->bits[i]);
+    for (int i = 0; i < CPU_SETSIZE / 64; ++i) n += static_cast<int>(__popcnt64(s->bits[i]));
     return n;
 }
 inline int winport_cpu_equal(const cpu_set_t* a, const cpu_set_t* b) { return memcmp(a, b, sizeof(cpu_set_t)) == 0; }

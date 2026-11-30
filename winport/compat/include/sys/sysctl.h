@@ -14,12 +14,12 @@ inline int sysctlbyname(const char* name, void* oldp, size_t* oldlenp, void*, si
         MEMORYSTATUSEX ms;
         ms.dwLength = sizeof(ms);
         if (!::GlobalMemoryStatusEx(&ms)) { errno = EIO; return -1; }
-        *(int64_t*)oldp = (int64_t)ms.ullTotalPhys;
+        *static_cast<int64_t*>(oldp) = static_cast<int64_t>(ms.ullTotalPhys);
         *oldlenp = sizeof(int64_t);
         return 0;
     }
     if ((strcmp(name, "hw.ncpu") == 0 || strcmp(name, "hw.logicalcpu") == 0) && *oldlenp >= sizeof(int)) {
-        *(int*)oldp = (int)::GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+        *static_cast<int*>(oldp) = static_cast<int>(::GetActiveProcessorCount(ALL_PROCESSOR_GROUPS));
         *oldlenp = sizeof(int);
         return 0;
     }

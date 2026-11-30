@@ -29,7 +29,7 @@ typedef struct {
 inline DIR* opendir(const char* name)
 {
     if (!name || !*name) { errno = ENOENT; return nullptr; }
-    DIR* d = (DIR*)calloc(1, sizeof(DIR));
+    DIR* d = static_cast<DIR*>(calloc(1, sizeof(DIR)));
     if (!d) { errno = ENOMEM; return nullptr; }
     size_t n = strlen(name);
     if (n > MAX_PATH - 1) { free(d); errno = ENAMETOOLONG; return nullptr; }

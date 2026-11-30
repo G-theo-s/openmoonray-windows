@@ -9,7 +9,9 @@
 #include "ipc.h"
 #include "../winport_win32.h"
 #include <errno.h>
+#include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include <time.h>
 
 #define SHM_RDONLY 010000
@@ -28,18 +30,25 @@ struct shmid_ds {
 };
 
 namespace winport_shm {
-inline void name(int id, char* out, size_t n) { snprintf(out, n, "Local\\moonray_shm_%08x", (unsigned)id); }
+// shmat's failure value, (void*)-1 as in System V
+inline void* failed() { return reinterpret_cast<void*>(static_cast<intptr_t>(-1)); }
+inline void name(int id, char* out, size_t n)
+{
+    snprintf(out, n, "Local\\moonray_shm_%08x", static_cast<unsigned>(id));
+}
 inline HANDLE& lastCreated(int id)
 {
     // Handles created in this module, indexed by a small hash; closed on IPC_RMID.
     static HANDLE table[256] = {};
-    return table[(unsigned)id & 255u];
+    return table[static_cast<unsigned>(id) & 255u];
 }
+// a positive id unique per process and call: 16 bits of process id, 15 bits of counter
 inline int freshId()
 {
     static volatile LONG counter = 0;
-    const LONG c = InterlockedIncrement(&counter);
-    return (int)((((unsigned)GetCurrentProcessId() & 0xffffu) << 15) ^ ((unsigned)c & 0x7fffu) ^ 0x40000000u);
+    const unsigned c = static_cast<unsigned>(InterlockedIncrement(&counter));
+    const unsigned pid = static_cast<unsigned>(GetCurrentProcessId());
+    return static_cast<int>(((pid & 0xffffu) << 15) ^ (c & 0x7fffu) ^ 0x40000000u);
 }
 } // namespace winport_shm
 
@@ -50,24 +59,25 @@ inline int shmget(key_t key, size_t size, int flags)
         key = winport_shm::freshId();
         flags |= IPC_CREAT | IPC_EXCL;
     }
-    winport_shm::name((int)key, nm, sizeof(nm));
+    const int id = static_cast<int>(key);
+    winport_shm::name(id, nm, sizeof(nm));
     if (!(flags & IPC_CREAT)) {
         HANDLE h = ::OpenFileMappingA(FILE_MAP_READ, FALSE, nm);
         if (!h) { errno = ENOENT; return -1; }
         ::CloseHandle(h);
-        return (int)key;
+        return id;
     }
     const unsigned long long sz = size ? size : 1;
     HANDLE h = ::CreateFileMappingA(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE,
-                                    (DWORD)(sz >> 32), (DWORD)(sz & 0xffffffffull), nm);
+                                    static_cast<DWORD>(sz >> 32), static_cast<DWORD>(sz & 0xffffffffull), nm);
     if (!h) { errno = ENOMEM; return -1; }
     if (::GetLastError() == ERROR_ALREADY_EXISTS && (flags & IPC_EXCL)) {
         ::CloseHandle(h);
         errno = EEXIST;
         return -1;
     }
-    winport_shm::lastCreated((int)key) = h;
-    return (int)key;
+    winport_shm::lastCreated(id) = h;
+    return id;
 }
 
 inline void* shmat(int id, const void*, int flags)
@@ -76,10 +86,10 @@ inline void* shmat(int id, const void*, int flags)
     winport_shm::name(id, nm, sizeof(nm));
     const DWORD access = (flags & SHM_RDONLY) ? FILE_MAP_READ : FILE_MAP_ALL_ACCESS;
     HANDLE h = ::OpenFileMappingA(access, FALSE, nm);
-    if (!h) { errno = EINVAL; return (void*)-1; }
+    if (!h) { errno = EINVAL; return winport_shm::failed(); }
     void* p = ::MapViewOfFile(h, access, 0, 0, 0);
     ::CloseHandle(h);
-    if (!p) { errno = EACCES; return (void*)-1; }
+    if (!p) { errno = EACCES; return winport_shm::failed(); }
     return p;
 }
 
@@ -94,7 +104,7 @@ inline int shmctl(int id, int cmd, struct shmid_ds* buf)
     }
     if (cmd == IPC_STAT && buf) {
         void* p = shmat(id, nullptr, SHM_RDONLY);
-        if (p == (void*)-1) return -1;
+        if (p == winport_shm::failed()) return -1;
         MEMORY_BASIC_INFORMATION mbi;
         ::VirtualQuery(p, &mbi, sizeof(mbi));
         memset(buf, 0, sizeof(*buf));

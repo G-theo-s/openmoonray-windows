@@ -37,7 +37,7 @@
 
 inline int access(const char* path, int mode) { return _access(path, mode & 6); }
 inline int unlink(const char* path) { return _unlink(path); }
-inline char* getcwd(char* buf, size_t size) { return _getcwd(buf, (int)size); }
+inline char* getcwd(char* buf, size_t size) { return _getcwd(buf, static_cast<int>(size)); }
 // GNU get_current_dir_name: malloc'd copy of the cwd (caller frees), like _getcwd(NULL, 0).
 inline char* get_current_dir_name(void) { return _getcwd(nullptr, 0); }
 inline int chdir(const char* path) { return _chdir(path); }
@@ -58,16 +58,16 @@ inline long sysconf(int name)
     SYSTEM_INFO si;
     ::GetSystemInfo(&si);
     switch (name) {
-    case _SC_PAGESIZE: return (long)si.dwPageSize;
+    case _SC_PAGESIZE: return static_cast<long>(si.dwPageSize);
     case _SC_CLK_TCK: return 100; // Linux USER_HZ; only scales /proc tick counts, which Windows lacks
     case _SC_NPROCESSORS_ONLN:
-    case _SC_NPROCESSORS_CONF: return (long)::GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+    case _SC_NPROCESSORS_CONF: return static_cast<long>(::GetActiveProcessorCount(ALL_PROCESSOR_GROUPS));
     default: return -1;
     }
 }
 inline int gethostname(char* name, size_t len)
 {
-    DWORD n = (DWORD)len;
+    DWORD n = static_cast<DWORD>(len);
     return ::GetComputerNameExA(ComputerNameDnsHostname, name, &n) ? 0 : -1;
 }
 // readlink: no symlink reading on Windows, except Linux's "/proc/self/exe" idiom (the running
@@ -75,10 +75,10 @@ inline int gethostname(char* name, size_t len)
 inline ssize_t readlink(const char* path, char* buf, size_t size)
 {
     if (path && strcmp(path, "/proc/self/exe") == 0 && buf && size) {
-        const DWORD n = ::GetModuleFileNameA(nullptr, buf, (DWORD)size);
+        const DWORD n = ::GetModuleFileNameA(nullptr, buf, static_cast<DWORD>(size));
         if (n == 0 || n >= size) { errno = ENAMETOOLONG; return -1; }
         for (DWORD i = 0; i < n; ++i) if (buf[i] == '\\') buf[i] = '/';
-        return (ssize_t)n; // like readlink: NOT null-terminated by contract (callers terminate)
+        return static_cast<ssize_t>(n); // like readlink: NOT null-terminated by contract (callers terminate)
     }
     errno = EINVAL;
     return -1;

@@ -22,8 +22,14 @@ inline clock_t times(struct tms* t)
         *t = {};
         if (::GetProcessTimes(::GetCurrentProcess(), &creation, &exit, &kernel, &user)) {
             // FILETIME counts 100 ns units; one tick is 10 ms
-            t->tms_utime = (clock_t)((((unsigned long long)user.dwHighDateTime << 32) | user.dwLowDateTime) / 100000ull);
-            t->tms_stime = (clock_t)((((unsigned long long)kernel.dwHighDateTime << 32) | kernel.dwLowDateTime) / 100000ull);
+            constexpr unsigned long long fileTimePerTick = 100000ull;
+            const auto ticks = [](const FILETIME& f) {
+                const unsigned long long t100ns = (static_cast<unsigned long long>(f.dwHighDateTime) << 32) |
+                                                  f.dwLowDateTime;
+                return static_cast<clock_t>(t100ns / fileTimePerTick);
+            };
+            t->tms_utime = ticks(user);
+            t->tms_stime = ticks(kernel);
         }
     }
     return (clock_t)(::GetTickCount64() / 10ull);
