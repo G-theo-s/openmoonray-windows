@@ -11,8 +11,7 @@
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Core,
-    [string]$HoudiniPattern = "",   # folder of each Houdini package, {0} = version; default <Core>\..\houdini-{0}
-    [string]$Out = "",              # default <Core>\..\..\installer
+    [string]$HoudiniPattern = "",   # folder of each Houdini package, {0} = version; default <Core>\..\houdini-{0}    [string]$Out = "",              # default <Core>\..\..\installer
     [string]$Iscc = "",             # Inno Setup compiler; found from the registry when empty
     [switch]$NoCompile
 )
@@ -21,8 +20,7 @@ $winport = Split-Path $PSScriptRoot -Parent
 $source = Split-Path $winport -Parent
 $Core = (Resolve-Path $Core).Path
 if (-not (Test-Path "$Core\bin\moonray.exe")) { throw "$Core is not an installed MoonRay (no bin\moonray.exe)" }
-if (-not $HoudiniPattern) { $HoudiniPattern = Join-Path (Split-Path $Core -Parent) "houdini-{0}" }
-if (-not $Out) { $Out = Join-Path (Split-Path (Split-Path $Core -Parent) -Parent) "installer" }
+if (-not $HoudiniPattern) { $HoudiniPattern = Join-Path (Split-Path $Core -Parent) "houdini-{0}" }if (-not $Out) { $Out = Join-Path (Split-Path (Split-Path $Core -Parent) -Parent) "installer" }
 $supported = Get-Content "$winport\supported.json" -Raw | ConvertFrom-Json
 $stage = Join-Path $Out "stage"
 $app = Join-Path $stage "app"
@@ -95,7 +93,8 @@ foreach ($f in Get-ChildItem $app -Recurse -File) {
 }
 if ($problems) { $problems | Sort-Object -Unique | Select-Object -First 30 | ForEach-Object { Write-Host "  $_" }; throw "$(@($problems | Sort-Object -Unique).Count) file(s) name this machine" }
 
-$appVersion = $supported.moonray.TrimStart("v")
+# the MoonRay release, then the port's own release number (tag v2026.29.1-windows.2 -> 2026.29.1.2)
+$appVersion = $supported.moonray.TrimStart("v") + ".$($supported.port_release)"
 [IO.File]::WriteAllText("$stage\version.iss", (@(
     "#define AppVersion `"$appVersion`""
     "#define MinWindowsBuild `"$($supported.windows.min_build)`""

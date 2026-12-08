@@ -69,7 +69,7 @@ file(WRITE "${PREFIX}/bin/usd_mipmap_images.cmd"
     "\"${hythonNative}\" \"%~dp0usd_mipmap_images.py\" %*\r\n")
 
 # the MoonrayLightFilter / MoonrayMeshLight prim types, generated with this Houdini's USD
-run_hython(usd_schema "${OMR_SOURCE}/winport/houdini/usdMoonray/make_schema.py" "${PREFIX}/plugin/pxr/usdMoonray")
+run_hython(usd_schema "${OMR_SOURCE}/winport/usdMoonray/make_schema.py" "${PREFIX}/plugin/pxr/usdMoonray")
 
 # the package file: two variables locate everything, so an installer only sets those
 string(REGEX MATCH "^[0-9]+\\.[0-9]+" hver "${HOUDINI_BUILD}")

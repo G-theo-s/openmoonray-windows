@@ -14,6 +14,7 @@
 #ifndef MSG_NOSIGNAL
 #define MSG_NOSIGNAL 0
 #endif
+typedef ADDRESS_FAMILY sa_family_t;
 
 namespace winport_sock {
 struct Startup {

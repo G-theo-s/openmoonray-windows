@@ -79,6 +79,9 @@ if(WIN32)
     # DLLs built only from ISPC objects carry no CRT /DEFAULTLIB directives; give every link the
     # dynamic CRT (the same one /MD selects), so lld-link finds _DllMainCRTStartup and _fltused.
     add_link_options(/DEFAULTLIB:msvcrt.lib /DEFAULTLIB:vcruntime.lib /DEFAULTLIB:ucrt.lib)
+    # CMake's /EHsc lets the compiler assume extern "C" functions never throw. A DSO's rdl2_declare /
+    # rdl2_create entry points are extern "C" and may throw, as on Linux, for rdl2 to catch.
+    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/EHc->)
     # A std::thread gets the stack reserve of the process's exe: 1 MB unless the exe says otherwise,
     # where Linux gives every thread 8 MB. MoonRay's render threads recurse deeply on scenes with raised
     # ray depths (glass), so every exe reserves Linux's 8 MB.
@@ -99,6 +102,31 @@ if(WIN32)
         endforeach()
     endfunction()
     cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _omr_add_exe_manifests "${CMAKE_SOURCE_DIR}")
+    # Upstream's unit tests expect their executable in their own build folder, next to their test DSOs
+    # (DSO search path ".") and data files, as on every other platform: they are built there, and
+    # ctest puts bin/ first on PATH so they still find the build's DLLs.
+    function(_omr_test_layout dir)
+        get_property(targets DIRECTORY "${dir}" PROPERTY BUILDSYSTEM_TARGETS)
+        get_property(binDir DIRECTORY "${dir}" PROPERTY BINARY_DIR)
+        foreach(t IN LISTS targets)
+            get_target_property(type ${t} TYPE)
+            if(type STREQUAL "EXECUTABLE" AND t MATCHES "_tests$")
+                set_target_properties(${t} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${binDir}")
+            endif()
+        endforeach()
+        get_property(tests DIRECTORY "${dir}" PROPERTY TESTS)
+        foreach(t IN LISTS tests)
+            set_property(TEST ${t} DIRECTORY "${dir}" APPEND PROPERTY
+                ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${CMAKE_BINARY_DIR}/bin")
+        endforeach()
+        get_property(subdirs DIRECTORY "${dir}" PROPERTY SUBDIRECTORIES)
+        foreach(d IN LISTS subdirs)
+            _omr_test_layout("${d}")
+        endforeach()
+    endfunction()
+    # deferred unconditionally: BUILD_TESTING is only defined later, by include(CTest), and without tests
+    # there is nothing for it to change
+    cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _omr_test_layout "${CMAKE_SOURCE_DIR}")
     # The MaterialX colour transforms have object paths of up to 223 characters below the build folder.
     # ISPC opens them within the 260-character limit unless Windows long paths are enabled and the ISPC
     # executable declares long-path support (building/Windows adds that declaration).
@@ -121,9 +149,12 @@ if(WIN32)
         include("${CMAKE_CURRENT_LIST_DIR}/winport_release.cmake")
         cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL omr_winport_release_install)
     endif()
-    # Upstream links a bare "atomic" (GNU libatomic) on every non-Darwin platform. The MSVC runtime
-    # has the atomics built in: an empty target of that name makes those links resolve to nothing.
-    if(NOT TARGET atomic)
-        add_library(atomic INTERFACE IMPORTED GLOBAL)
-    endif()
+    # Upstream links bare "atomic" (GNU libatomic), "pthread" and "dl" libraries. The MSVC runtime has
+    # the atomics built in, and winport's pthread.h / dlfcn.h are header-only: empty targets of those
+    # names make the links resolve to nothing.
+    foreach(_lib atomic pthread dl)
+        if(NOT TARGET ${_lib})
+            add_library(${_lib} INTERFACE IMPORTED GLOBAL)
+        endif()
+    endforeach()
 endif()

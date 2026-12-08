@@ -5,6 +5,8 @@
 // knows the id can attach (as with System V). IPC_PRIVATE allocates a fresh id. The creating
 // side keeps its mapping handle open until IPC_RMID or process exit (Windows frees a mapping
 // when its last handle/view goes, which also covers crashed processes).
+// Windows keeps no record of the size a mapping was created with (only whole pages), so each
+// mapping starts with a 64-byte header holding it, for IPC_STAT; shmat returns the address after it.
 #pragma once
 #include "ipc.h"
 #include "../winport_win32.h"
@@ -30,6 +32,7 @@ struct shmid_ds {
 };
 
 namespace winport_shm {
+constexpr size_t headerSize = 64; // keeps the data 64-byte aligned
 // shmat's failure value, (void*)-1 as in System V
 inline void* failed() { return reinterpret_cast<void*>(static_cast<intptr_t>(-1)); }
 inline void name(int id, char* out, size_t n)
@@ -67,14 +70,21 @@ inline int shmget(key_t key, size_t size, int flags)
         ::CloseHandle(h);
         return id;
     }
-    const unsigned long long sz = size ? size : 1;
+    const unsigned long long sz = (size ? size : 1) + winport_shm::headerSize;
     HANDLE h = ::CreateFileMappingA(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE,
                                     static_cast<DWORD>(sz >> 32), static_cast<DWORD>(sz & 0xffffffffull), nm);
     if (!h) { errno = ENOMEM; return -1; }
-    if (::GetLastError() == ERROR_ALREADY_EXISTS && (flags & IPC_EXCL)) {
+    const bool existed = ::GetLastError() == ERROR_ALREADY_EXISTS;
+    if (existed && (flags & IPC_EXCL)) {
         ::CloseHandle(h);
         errno = EEXIST;
         return -1;
+    }
+    if (!existed) {
+        void* header = ::MapViewOfFile(h, FILE_MAP_WRITE, 0, 0, winport_shm::headerSize);
+        if (!header) { ::CloseHandle(h); errno = ENOMEM; return -1; }
+        *static_cast<uint64_t*>(header) = size;
+        ::UnmapViewOfFile(header);
     }
     winport_shm::lastCreated(id) = h;
     return id;
@@ -90,10 +100,14 @@ inline void* shmat(int id, const void*, int flags)
     void* p = ::MapViewOfFile(h, access, 0, 0, 0);
     ::CloseHandle(h);
     if (!p) { errno = EACCES; return winport_shm::failed(); }
-    return p;
+    return static_cast<char*>(p) + winport_shm::headerSize;
 }
 
-inline int shmdt(const void* addr) { return ::UnmapViewOfFile(addr) ? 0 : (errno = EINVAL, -1); }
+inline int shmdt(const void* addr)
+{
+    const void* view = static_cast<const char*>(addr) - winport_shm::headerSize;
+    return ::UnmapViewOfFile(view) ? 0 : (errno = EINVAL, -1);
+}
 
 inline int shmctl(int id, int cmd, struct shmid_ds* buf)
 {
@@ -105,12 +119,11 @@ inline int shmctl(int id, int cmd, struct shmid_ds* buf)
     if (cmd == IPC_STAT && buf) {
         void* p = shmat(id, nullptr, SHM_RDONLY);
         if (p == winport_shm::failed()) return -1;
-        MEMORY_BASIC_INFORMATION mbi;
-        ::VirtualQuery(p, &mbi, sizeof(mbi));
         memset(buf, 0, sizeof(*buf));
         buf->shm_perm.key = id;
         buf->shm_perm.mode = 0666;
-        buf->shm_segsz = mbi.RegionSize;
+        buf->shm_segsz = static_cast<size_t>(
+            *reinterpret_cast<const uint64_t*>(static_cast<const char*>(p) - winport_shm::headerSize));
         buf->shm_nattch = 1;
         buf->shm_cpid = 0;
         shmdt(p);

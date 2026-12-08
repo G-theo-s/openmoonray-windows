@@ -86,7 +86,7 @@ set(common
     -DCMAKE_ISPC_COMPILER=${CMAKE_ISPC_COMPILER}
     -DCMAKE_INSTALL_PREFIX=${CMAKE_INSTALL_PREFIX}
     "-DCMAKE_PREFIX_PATH=${OMR_DEPS_ROOT}|${MOONRAY_ROOT}|${CMAKE_INSTALL_PREFIX}"
-    "-DCMAKE_MODULE_PATH=${OMR_WINPORT}/houdini/cmake|${OMR_WINPORT}/cmake|${OMR_SOURCE}/cmake_modules/cmake|${OMR_SOURCE}/rats/cmake"
+    "-DCMAKE_MODULE_PATH=${OMR_WINPORT}/cmake/host|${OMR_WINPORT}/cmake|${OMR_SOURCE}/cmake_modules/cmake|${OMR_SOURCE}/rats/cmake"
     -DCMAKE_PROJECT_INCLUDE_BEFORE=${OMR_WINPORT}/cmake/winport_prelude.cmake
     -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL
     -DCMAKE_POLICY_DEFAULT_CMP0074=NEW
@@ -95,7 +95,7 @@ set(common
     -DPYTHON_EXECUTABLE=${pyDir}/python.exe
     -DPython_EXECUTABLE=${pyDir}/python.exe
     -DPython_ROOT_DIR=${pyDir}
-    -Dpxr_DIR=${OMR_WINPORT}/houdini/cmake
+    -Dpxr_DIR=${OMR_WINPORT}/cmake/host
     -DOMR_HOST_PXR_INCLUDE=${HFS}/toolkit/include
     -DOMR_HOST_PXR_LIBDIR=${HFS}/custom/houdini/dsolib
     -DOMR_HOST_PXR_LIB_PREFIX=libpxr_

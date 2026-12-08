@@ -30,11 +30,9 @@
                 "CMAKE_MSVC_RUNTIME_LIBRARY"  : "MultiThreadedDLL",
                 "CMAKE_POLICY_DEFAULT_CMP0074": "NEW",
                 "CMAKE_POLICY_DEFAULT_CMP0091": "NEW",
-                "BUILD_TESTING"               : "OFF",
                 "Python_ROOT_DIR"             : "$env{DEPS_ROOT}/python",
                 "BOOST_PYTHON_COMPONENT_NAME" : "python313",
                 "SCENE_RDL2_BUILD_PYTHON"     : "ON",
-                "MATERIALXSHADERS_BUILD_PYTHON": "OFF",
                 "MOONSHINEUSD_USD_PYTHON"     : "OFF"
             }
         },
@@ -50,7 +48,7 @@
                 "OMR_DEPS_ROOT"               : "$env{DEPS_ROOT}",
                 "OMR_PYTHON_EMBED_ZIP"        : "$env{DEPS_ROOT}/python-embed.zip",
                 "BUILD_HYDRA"                 : "OFF",
-                "BUILD_ARRAS_DISTRIBUTED"     : "OFF",
+                "BUILD_ARRAS_DISTRIBUTED"     : "ON",
                 "BUILD_MATERIALX_SHADERS"     : "ON",
                 "MOONRAY_GUI_BUILD_QT"        : "OFF",
                 "MOONRAY_GUI_IMGUI_SOURCE_DIR": "$env{DEPS_ROOT}/src/imgui",

@@ -115,6 +115,17 @@ inline int nanosleep(const struct timespec* req, struct timespec* rem)
     return 0;
 }
 
+// POSIX setenv/unsetenv on the CRT environment (_putenv_s with an empty value removes a variable).
+inline int setenv(const char* name, const char* value, int overwrite)
+{
+    if (!overwrite && getenv(name)) return 0;
+    return _putenv_s(name, value) == 0 ? 0 : -1;
+}
+inline int unsetenv(const char* name) { return _putenv_s(name, "") == 0 ? 0 : -1; }
+
+// BSD finite(), which glibc still provides.
+inline int finite(double x) { return std::isfinite(x) ? 1 : 0; }
+
 // GNU sincos/sincosf (glibc extension) in the global namespace.
 inline void sincos(double a, double* s, double* c) { *s = std::sin(a); *c = std::cos(a); }
 inline void sincosf(float a, float* s, float* c) { *s = std::sin(a); *c = std::cos(a); }

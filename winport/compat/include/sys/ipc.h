@@ -4,7 +4,7 @@
 #pragma once
 #include "../winport_prelude.h"
 
-#define IPC_PRIVATE ((key_t)0)
+#define IPC_PRIVATE static_cast<key_t>(0)
 #define IPC_CREAT  01000
 #define IPC_EXCL   02000
 #define IPC_NOWAIT 04000

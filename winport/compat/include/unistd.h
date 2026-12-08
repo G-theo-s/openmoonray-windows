@@ -34,6 +34,7 @@
 #define _SC_PAGE_SIZE _SC_PAGESIZE
 #define _SC_NPROCESSORS_ONLN 84
 #define _SC_NPROCESSORS_CONF 83
+#define _SC_PHYS_PAGES 85
 
 inline int access(const char* path, int mode) { return _access(path, mode & 6); }
 inline int unlink(const char* path) { return _unlink(path); }
@@ -62,6 +63,12 @@ inline long sysconf(int name)
     case _SC_CLK_TCK: return 100; // Linux USER_HZ; only scales /proc tick counts, which Windows lacks
     case _SC_NPROCESSORS_ONLN:
     case _SC_NPROCESSORS_CONF: return static_cast<long>(::GetActiveProcessorCount(ALL_PROCESSOR_GROUPS));
+    case _SC_PHYS_PAGES: {
+        MEMORYSTATUSEX ms{};
+        ms.dwLength = sizeof(ms);
+        if (!::GlobalMemoryStatusEx(&ms)) return -1;
+        return static_cast<long>(ms.ullTotalPhys / si.dwPageSize); // 4 KiB pages: 8 TiB fits a 32-bit long
+    }
     default: return -1;
     }
 }

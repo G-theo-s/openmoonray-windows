@@ -99,6 +99,24 @@ inline int sigaction(int sig, const struct sigaction* act, struct sigaction* old
 inline int sigprocmask(int, const sigset_t*, sigset_t* old) { if (old) sigemptyset(old); return 0; }
 inline int pthread_sigmask(int how, const sigset_t* s, sigset_t* old) { return sigprocmask(how, s, old); }
 
+// POSIX strsignal (declared by <string.h> on Linux; here, where the signal numbers are known)
+inline char* strsignal(int sig)
+{
+    switch (sig) {
+    case SIGINT: return const_cast<char*>("Interrupt");
+    case SIGILL: return const_cast<char*>("Illegal instruction");
+    case SIGFPE: return const_cast<char*>("Floating point exception");
+    case SIGSEGV: return const_cast<char*>("Segmentation fault");
+    case SIGTERM: return const_cast<char*>("Terminated");
+    case SIGABRT: return const_cast<char*>("Aborted");
+    case SIGHUP: return const_cast<char*>("Hangup");
+    case SIGQUIT: return const_cast<char*>("Quit");
+    case SIGKILL: return const_cast<char*>("Killed");
+    case SIGPIPE: return const_cast<char*>("Broken pipe");
+    default: return const_cast<char*>("Unknown signal");
+    }
+}
+
 inline int kill(pid_t pid, int sig)
 {
     HANDLE h = ::OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid));

@@ -1,8 +1,8 @@
 # MoonRay for Windows
 
-A native Windows build of MoonRay: the renderer and its tools, Arras local sessions, the Hydra render
-delegate and the Houdini integration. It is built with clang-cl against the MSVC ABI; nothing runs under
-WSL or Cygwin.
+A native Windows build of MoonRay: the renderer and its tools, Arras local and distributed sessions, the
+Hydra render delegate and the Houdini integration. It is built with clang-cl against the MSVC ABI; nothing
+runs under WSL or Cygwin.
 
 ## Supported
 
@@ -31,6 +31,25 @@ packages.
 This is an unofficial port: it is not affiliated with or endorsed by DreamWorks Animation or the Academy
 Software Foundation.
 
+## Known limitations
+
+See [LIMITATIONS.md](LIMITATIONS.md): what does not work on Windows yet, or works differently from Linux.
+
+## Rendering on several machines (Arras)
+
+Arras splits one frame across several machines and merges the result as it renders. The commands are
+DreamWorks' own; run them from the **MoonRay Command Prompt**.
+
+- Coordinator, on one machine: minicoord needs Python 3 with `tornado` and `requests`
+  (`pip install tornado requests`), then `cd /d "%OMR_ROOT%\python\minicoord"` and `python -i run.py` (port 8888).
+- Each render machine: `arras4_node --coordinator-host <coordinator> --coordinator-port 8888 --no-consul`.
+  Several nodes may run on one machine; give each its own `--ipc-dir` and a share of the cores with `--cores`.
+- Render: `arras_render --host <coordinator> --port 8888 --num-mcrt 2 --current-env --rdl scene.rdla`.
+
+Every render machine must accept incoming connections for `arras4_node.exe`, `arras4_router.exe` and
+`execComp.exe`, including from the machine itself: allow them in Windows Defender Firewall and in any other
+firewall installed. Arras is meant for a trusted studio network.
+
 ## Building
 
 See [building/Windows/windows_build.md](../building/Windows/windows_build.md).
@@ -39,9 +58,11 @@ See [building/Windows/windows_build.md](../building/Windows/windows_build.md).
 
 | Path | Contents |
 |---|---|
-| `cmake/` | CMake injected into every MoonRay project on Windows (`winport_prelude.cmake`), find modules, the executable manifest |
+| `cmake/` | CMake injected into every MoonRay project on Windows (`winport_prelude.cmake`), find modules, the executable manifest; `host/` for building against a host application's USD |
 | `compat/include/` | POSIX headers MoonRay uses, implemented on the C runtime and Win32 |
 | `houdini/` | The Houdini layer's build and package |
+| `usdMoonray/` | Generates the `usdMoonray` USD schema plugin with a host's own USD |
+| `LIMITATIONS.md` | What does not work on Windows yet, or works differently from Linux |
 | `installer/` | The Windows installer: `stage.ps1` lays out an installed MoonRay and its Houdini packages and compiles `moonray.iss` with Inno Setup |
 | `supported.json` | The supported Windows, CPU, GPU and Houdini versions, read by the build and the installer |
 | `THIRD-PARTY.md` | The third-party software a Windows build downloads and an install includes, with licenses |

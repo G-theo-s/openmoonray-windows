@@ -226,7 +226,7 @@ end;
 { fills in the paths of each installed Houdini package and registers it with Houdini }
 procedure RegisterHoudini;
 var
-  List, Item, Version, Layer, Folder, Package, Text: String;
+  List, Item, Version, Layer, Folder, Package, Text, Old: String;
   Written: TArrayOfString;
   P: Integer;
 begin
@@ -251,8 +251,11 @@ begin
     StringChangeEx(Text, '@MOONRAY_HOUDINI@', ForwardSlashes(Layer), True);
     Package := PackageFolder(Version) + '\moonray.json';
     ForceDirectories(ExtractFileDir(Package));
-    { another MoonRay package there is kept aside, and put back at uninstall }
-    if FileExists(Package) then begin
+    { another MoonRay's package there is kept aside, and put back at uninstall; this installation's own, from an
+      earlier version, is replaced }
+    if ReadText(Package, Old) and (Pos(ForwardSlashes(ExpandConstant('{app}')) + '/', Old) > 0) then
+      DeleteFile(Package)
+    else if FileExists(Package) then begin
       DeleteFile(Package + '.bak');
       RenameFile(Package, Package + '.bak');
     end;
