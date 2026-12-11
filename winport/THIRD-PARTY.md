@@ -65,6 +65,27 @@ The LGPL libraries (Qt, libmicrohttpd) are separate DLLs, unmodified, which you 
 of the same version. Their complete source is available from the addresses above and from
 `building/Windows/CMakeLists.txt`.
 
+## MoonRay Tools (optional installer components)
+
+MoonRay Render and MoonRay Lookdev are Python applications. The standalone Hydra layer that MoonRay Lookdev
+runs on (`winport/standalone`) is built from source, the Python packages are installed from PyPI.
+
+| Component | Version | License | Source |
+|---|---|---|---|
+| OpenUSD, with usdview's Roboto fonts | 26.05 | Modified Apache 2.0 (Tomorrow Open Source Technology License); fonts Apache-2.0 | https://github.com/PixarAnimationStudios/OpenUSD |
+| MaterialX | 1.39.5 | Apache-2.0 | https://github.com/AcademySoftwareFoundation/MaterialX |
+| OpenSubdiv | 3.6.1 | Modified Apache 2.0 (Tomorrow Open Source Technology License) | https://github.com/PixarAnimationStudios/OpenSubdiv |
+| Vulkan loader and headers | 1.4.321 | Apache-2.0 (headers Apache-2.0 or MIT) | https://github.com/KhronosGroup/Vulkan-Loader |
+| QuiltiX | 0.8.0 (c83f929) | Apache-2.0 | https://github.com/PrismPipeline/QuiltiX |
+| NodeGraphQt-QuiltiX-fork | 0.7.0 | MIT | https://pypi.org/project/NodeGraphQt-QuiltiX-fork/ |
+| PySide6 (Essentials) and shiboken6 | 6.8.3 | LGPL-3.0 (unmodified) | https://pypi.org/project/PySide6-Essentials/ |
+| PyOpenGL | 3.1.10 | BSD-3-Clause | https://pypi.org/project/PyOpenGL/ |
+| QtPy | 2.4.3 | MIT | https://pypi.org/project/QtPy/ |
+| pluggy | 1.7.0 | MIT | https://pypi.org/project/pluggy/ |
+| packaging | 26.4 | Apache-2.0 or BSD-2-Clause | https://pypi.org/project/packaging/ |
+
+PySide6 and shiboken6 are installed as published, so they can be replaced with other builds of the same version.
+
 ## Files in this repository from other projects
 
 | File | From | License |

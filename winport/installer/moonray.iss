@@ -1,9 +1,9 @@
 ; Copyright 2026 theo-s | Gramoria
 ; SPDX-License-Identifier: Apache-2.0
 ;
-; The Windows installer: MoonRay and, for each supported Houdini version installed on the machine, its
-; Houdini package. stage.ps1 lays the files out, writes version.iss and houdini.iss (from supported.json)
-; and compiles this script:  ISCC /DStage=<stage folder> moonray.iss
+; The Windows installer: MoonRay, for each supported Houdini version installed on the machine its Houdini
+; package, and optionally MoonRay Tools. stage.ps1 lays the files out, writes version.iss, houdini.iss (from
+; supported.json) and tools.iss, and compiles this script:  ISCC /DStage=<stage folder> moonray.iss
 
 #ifndef Stage
   #error Run stage.ps1, which lays out the files and compiles this script
@@ -67,6 +67,7 @@ Name: "{group}\MoonRay for Windows on GitHub"; Filename: "{#ProjectURL}"
 Name: "{group}\Uninstall MoonRay for Windows"; Filename: "{uninstallexe}"
 
 #include AddBackslash(Stage) + "houdini.iss"
+#include AddBackslash(Stage) + "tools.iss"
 
 [Code]
 const

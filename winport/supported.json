@@ -1,6 +1,6 @@
 {
   "moonray": "v2026.29.1",
-  "port_release": 2,
+  "port_release": 3,
   "windows": {
     "name": "Windows 10 version 1903 or later, or Windows 11",
     "min_build": 18362,

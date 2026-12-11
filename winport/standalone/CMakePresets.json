@@ -1,0 +1,45 @@
+{
+    "version": 4,
+    "configurePresets": [
+        {
+            "name": "standalone-environment",
+            "hidden": true,
+            "generator": "Ninja",
+            "environment": {
+                "OMR_ROOT"          : "${sourceParentDir}/../..",
+                "DEPS_ROOT"         : "$env{OMR_ROOT}/installs",
+                "CPPUNIT_ROOT"      : "$env{DEPS_ROOT}",
+                "JSONCPP_ROOT"      : "$env{DEPS_ROOT}",
+                "LIBCURL_ROOT"      : "$env{DEPS_ROOT}",
+                "LOG4CPLUS_ROOT"    : "$env{DEPS_ROOT}",
+                "LUA_DIR"           : "$env{DEPS_ROOT}",
+                "OPENSUBDIV_ROOT"   : "$env{DEPS_ROOT}",
+                "OPENVDB_ROOT"      : "$env{DEPS_ROOT}",
+                "OPTIX_ROOT"        : "$env{DEPS_ROOT}/optix",
+                "PATH"              : "$env{DEPS_ROOT}/llvm/bin;$env{DEPS_ROOT}/bin;$env{DEPS_ROOT}/lib;$env{OMR_ROOT}/installs/openmoonray/bin;$penv{PATH}"
+            },
+            "cacheVariables": {
+                "OMR_DEPS_ROOT"      : "$env{DEPS_ROOT}",
+                "MOONRAY_ROOT"       : "$env{OMR_ROOT}/installs/openmoonray",
+                "CMAKE_ISPC_COMPILER": "$env{DEPS_ROOT}/bin/ispc.exe",
+                "MOONRAY_USE_OPTIX"  : "YES"
+            }
+        },
+        {
+            "name": "standalone",
+            "displayName": "Standalone (USD with imaging, usdview and MaterialX)",
+            "inherits": "standalone-environment",
+            "binaryDir": "$env{OMR_ROOT}/build-standalone",
+            "cacheVariables": {
+                "CMAKE_INSTALL_PREFIX": "$env{OMR_ROOT}/installs/standalone",
+                "OPENUSD_GIT_TAG"     : "v26.05",
+                "VULKAN_VERSION"      : "1.4.321",
+                "MATERIALX_VERSION"   : "1.39.5",
+                "OMR_WINFLEXBISON"    : "$env{DEPS_ROOT}/bin"
+            }
+        }
+    ],
+    "buildPresets": [
+        { "name": "standalone", "configurePreset": "standalone" }
+    ]
+}
