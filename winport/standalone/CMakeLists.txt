@@ -23,6 +23,9 @@ foreach(var MOONRAY_ROOT OMR_DEPS_ROOT)
         message(FATAL_ERROR "${var} is not set")
     endif()
 endforeach()
+if(MOONRAY_USE_OPTIX AND NOT EXISTS "$ENV{OPTIX_ROOT}/include/optix.h")
+    message(FATAL_ERROR "OPTIX_ROOT='$ENV{OPTIX_ROOT}' has no include/optix.h: set it to the OptiX SDK folder the core was built with")
+endif()
 
 # the core's own pins (OpenUSD, Vulkan), so this USD matches the one MoonRay's tools were built with;
 # a core built without the superbuild passes OPENUSD_GIT_TAG and VULKAN_VERSION instead
@@ -222,3 +225,11 @@ ExternalProject_Add(hdMoonray
     DEPENDS moonray_sdr_plugins vulkan_loader
     BUILD_ALWAYS ON
     USES_TERMINAL_BUILD ON)
+
+# the MoonrayLightFilter / MoonrayMeshLight prim types, generated with the layer's USD
+add_custom_target(usd_schema ALL
+    COMMAND ${CMAKE_COMMAND} -E env "OMR_DLL_PATH=${OMR_DEPS_ROOT}/bin"
+        ${python} ${CMAKE_CURRENT_SOURCE_DIR}/run_on_layer.py ${CMAKE_INSTALL_PREFIX}
+        ${OMR_WINPORT}/usdMoonray/make_schema.py ${CMAKE_INSTALL_PREFIX}/plugin/pxr/usdMoonray
+    VERBATIM)
+add_dependencies(usd_schema hdMoonray)

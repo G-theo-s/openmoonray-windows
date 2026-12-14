@@ -1,5 +1,6 @@
-# Copyright 2023-2025 DreamWorks Animation LLC
+# Copyright Contributors to the MoonRay project.
 # SPDX-License-Identifier: Apache-2.0
+# https://github.com/OpenMoonRay
 
 cmake_minimum_required (VERSION 3.23.1)
 
@@ -16,6 +17,6 @@ add_subdirectory(arras4_core)
 if (NOT DEFINED BUILD_ARRAS_DISTRIBUTED OR BUILD_ARRAS_DISTRIBUTED)
     add_subdirectory(distributed)
 endif()
-if (${BUILD_QT_APPS})
+if(BUILD_QT_APPS OR BUILD_ARRAS_RENDER)
     add_subdirectory(arras_render)
 endif()

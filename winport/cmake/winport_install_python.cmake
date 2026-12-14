@@ -51,16 +51,20 @@ foreach(tool IN LISTS tools)
         "\"%~dp0..\\python\\runtime\\python.exe\" \"%~dp0${name}\" %*\r\n")
 endforeach()
 
-# render_profile_viewer needs PyQt5, PyQtChart, numpy and OpenImageIO, so it runs on the user's Python
-set(rpv "${prefix}/python/render_profile_viewer/render_profile_viewer")
-if(EXISTS "${rpv}/mainwindow.py")
+# render_profile_viewer needs PySide6 with its charts, numpy and OpenImageIO, so it runs on the user's Python.
+# It gets a folder of its own: python/lib also holds modules built for the bundled Python.
+set(rpvInstalled "${prefix}/python/lib/python3.13/render_profile_viewer")
+set(rpv "${prefix}/python/render_profile_viewer")
+if(EXISTS "${rpvInstalled}/mainwindow.py")
+    file(COPY "${rpvInstalled}" DESTINATION "${rpv}")
+    file(REMOVE_RECURSE "${rpvInstalled}")
     if(OMR_RPV_VERSION)
-        file(WRITE "${rpv}/_version.py" "__version__ = \"${OMR_RPV_VERSION}\"\n")
+        file(WRITE "${rpv}/render_profile_viewer/_version.py" "__version__ = \"${OMR_RPV_VERSION}\"\n")
     endif()
     file(WRITE "${prefix}/bin/render_profile_viewer.cmd"
         "@echo off\r\n"
-        "rem needs Python 3 with PyQt5, PyQtChart, numpy and OpenImageIO:\r\n"
-        "rem   python -m pip install PyQt5 PyQtChart numpy OpenImageIO\r\n"
+        "rem needs Python 3 with PySide6, numpy and OpenImageIO:\r\n"
+        "rem   python -m pip install PySide6 numpy OpenImageIO\r\n"
         "set \"PYTHONPATH=%~dp0..\\python\\render_profile_viewer;%PYTHONPATH%\"\r\n"
         "where py >nul 2>nul\r\n"
         "if %errorlevel%==0 (py -3 -m render_profile_viewer.mainwindow %*) else (python -m render_profile_viewer.mainwindow %*)\r\n")

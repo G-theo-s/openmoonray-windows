@@ -49,13 +49,39 @@ Name: "core"; Description: "MoonRay: the renderer, its shaders and tools, Arras 
 [Tasks]
 Name: "longpaths"; Description: "Enable long paths in Windows (recommended): scenes and textures in deeply nested folders then open"
 
+[InstallDelete]
+; an upgrade starts from empty folders, so no file of the earlier version stays behind. The folders people add
+; their own files to (shaders, scripts, sessions) are not among them
+Type: filesandordirs; Name: "{app}\bin"; Check: IsUpgrade
+Type: filesandordirs; Name: "{app}\include"; Check: IsUpgrade
+Type: filesandordirs; Name: "{app}\lib"; Check: IsUpgrade
+Type: filesandordirs; Name: "{app}\licenses"; Check: IsUpgrade
+Type: filesandordirs; Name: "{app}\plugin"; Check: IsUpgrade
+Type: filesandordirs; Name: "{app}\python"; Check: IsUpgrade
+Type: filesandordirs; Name: "{app}\shader_json"; Check: IsUpgrade
+Type: filesandordirs; Name: "{app}\standalone"; Check: IsUpgrade
+; left by an installation that did not finish
+Type: files; Name: "{app}\is-*.tmp"; Check: IsUpgrade
+
 [Files]
 Source: "{#Stage}\app\*"; Excludes: "\houdini\*"; DestDir: "{app}"; Components: core; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[InstallDelete]
+; Linux and macOS scripts that releases 1 to 3 installed
+Type: files; Name: "{app}\scripts\setup.sh"; Check: IsUpgrade
+Type: files; Name: "{app}\scripts\Rocky9\setupHoudini.sh"; Check: IsUpgrade
+Type: files; Name: "{app}\scripts\macOS\setupHoudini.sh"; Check: IsUpgrade
+Type: dirifempty; Name: "{app}\scripts\Rocky9"; Check: IsUpgrade
+Type: dirifempty; Name: "{app}\scripts\macOS"; Check: IsUpgrade
+
 [UninstallDelete]
-; files Python and setup.bat may write after installation (__pycache__, shader descriptions)
+; files written after installation: Python's __pycache__, the shader descriptions of setup.bat, the Houdini packages
+Type: filesandordirs; Name: "{app}\houdini"
+Type: filesandordirs; Name: "{app}\lib"
+Type: filesandordirs; Name: "{app}\plugin"
 Type: filesandordirs; Name: "{app}\python"
 Type: filesandordirs; Name: "{app}\shader_json"
+Type: filesandordirs; Name: "{app}\standalone"
 
 [Registry]
 ; left on at uninstall: other programs rely on it too
@@ -73,6 +99,12 @@ Name: "{group}\Uninstall MoonRay for Windows"; Filename: "{uninstallexe}"
 const
   PF_AVX2_INSTRUCTIONS_AVAILABLE = 40;
   PackageList = 'houdini\packages.txt';
+  OtherAccount = 7;
+  { folders that an upgrade or the uninstaller deletes }
+  ProgramFolders = 'bin;include;lib;licenses;plugin;python;shader_json;standalone;houdini;';
+
+var
+  Upgrade: Boolean;
 
 function IsProcessorFeaturePresent(Feature: Cardinal): Boolean;
   external 'IsProcessorFeaturePresent@kernel32.dll stdcall';
@@ -182,6 +214,68 @@ begin
   StringChangeEx(Result, '\', '/', True);
 end;
 
+{ decided before any file changes: the folder holds an earlier version of this program, not just any files }
+function IsUpgrade: Boolean;
+begin
+  Result := Upgrade;
+end;
+
+function HoldsThisProgram(Folder: String): Boolean;
+begin
+  Result := FileExists(AddBackslash(Folder) + 'unins000.exe') and FileExists(AddBackslash(Folder) + 'THIRD-PARTY-WINDOWS.md');
+end;
+
+function IsEmpty(Folder: String): Boolean;
+var
+  Found: TFindRec;
+begin
+  Result := True;
+  if not FindFirst(AddBackslash(Folder) + '*', Found) then Exit;
+  try
+    repeat
+      if (Found.Name <> '.') and (Found.Name <> '..') then Result := False;
+    until not Result or not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
+end;
+
+{ why MoonRay cannot go in this folder, or '' }
+function FolderError(Folder: String): String;
+var
+  List, Name: String;
+  P: Integer;
+begin
+  Result := '';
+  if HoldsThisProgram(Folder) then Exit;
+  List := ProgramFolders;
+  while (List <> '') and (Result = '') do begin
+    P := Pos(';', List);
+    Name := AddBackslash(Folder) + Copy(List, 1, P - 1);
+    Delete(List, 1, P);
+    if not IsEmpty(Name) then
+      Result := Name + ' already holds other files, which an upgrade or the uninstaller would delete. ' +
+        'Choose another folder for MoonRay.';
+  end;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Error: String;
+begin
+  Result := True;
+  if CurPageID <> wpSelectDir then Exit;
+  Error := FolderError(WizardDirValue);
+  Result := Error = '';
+  if not Result then SuppressibleMsgBox(Error, mbError, MB_OK, IDOK);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := FolderError(ExpandConstant('{app}'));
+  Upgrade := HoldsThisProgram(ExpandConstant('{app}'));
+end;
+
 function InitializeSetup: Boolean;
 begin
   Result := True;
@@ -224,14 +318,44 @@ begin
       end;
 end;
 
+{ removes a package file this installation wrote, if it still points at it, and puts back the one it replaced }
+procedure RemovePackage(Package: String);
+var
+  Text: String;
+begin
+  if not ReadText(Package, Text) then Exit;
+  if Pos(ForwardSlashes(ExpandConstant('{app}')) + '/', Text) = 0 then Exit;
+  DeleteFile(Package);
+  if FileExists(Package + '.bak') then RenameFile(Package + '.bak', Package);
+end;
+
+function Contains(Items: TArrayOfString; Item: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 0 to GetArrayLength(Items) - 1 do
+    if CompareText(Items[I], Item) = 0 then Result := True;
+end;
+
+{ whether Setup was given the password of an administrator other than the person who started it }
+function RunsAsOtherAccount: Boolean;
+var
+  Code: Integer;
+begin
+  Result := IsAdminInstallMode and ExecAsOriginalUser(ExpandConstant('{cmd}'), '/c if /i not "%USERNAME%"=="' +
+    GetUserNameString + '" exit ' + IntToStr(OtherAccount), '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = OtherAccount);
+end;
+
 { fills in the paths of each installed Houdini package and registers it with Houdini }
 procedure RegisterHoudini;
 var
   List, Item, Version, Layer, Folder, Package, Text, Old: String;
-  Written: TArrayOfString;
-  P: Integer;
+  Written, Before: TArrayOfString;
+  I, P: Integer;
 begin
   SetArrayLength(Written, 0);
+  if not LoadStringsFromFile(ExpandConstant('{app}\') + PackageList, Before) then SetArrayLength(Before, 0);
   List := HoudiniVersions + ';';
   while List <> '' do begin
     P := Pos(';', List);
@@ -250,23 +374,31 @@ begin
     if not ReadText(Layer + '\moonray.json.in', Text) then Continue;
     StringChangeEx(Text, '@MOONRAY_ROOT@', ForwardSlashes(ExpandConstant('{app}')), True);
     StringChangeEx(Text, '@MOONRAY_HOUDINI@', ForwardSlashes(Layer), True);
+    WriteText(Layer + '\moonray.json', Text); { for the other accounts of this computer to copy }
     Package := PackageFolder(Version) + '\moonray.json';
     ForceDirectories(ExtractFileDir(Package));
     { another MoonRay's package there is kept aside, and put back at uninstall; this installation's own, from an
       earlier version, is replaced }
     if ReadText(Package, Old) and (Pos(ForwardSlashes(ExpandConstant('{app}')) + '/', Old) > 0) then
       DeleteFile(Package)
-    else if FileExists(Package) then begin
-      DeleteFile(Package + '.bak');
+    else if FileExists(Package + '.bak') then
+      DeleteFile(Package) { the one kept aside first is the one to put back }
+    else if FileExists(Package) then
       RenameFile(Package, Package + '.bak');
-    end;
     if WriteText(Package, Text) then begin
       SetArrayLength(Written, GetArrayLength(Written) + 1);
       Written[GetArrayLength(Written) - 1] := Package;
     end else
       SuppressibleMsgBox('Could not write the Houdini ' + Version + ' package to ' + Package + '.', mbError, MB_OK, IDOK);
   end;
-  SaveStringsToFile(ExpandConstant('{app}\') + PackageList, Written, False);
+  { a Houdini version that is no longer selected }
+  for I := 0 to GetArrayLength(Before) - 1 do
+    if not Contains(Written, Before[I]) then RemovePackage(Before[I]);
+  SaveStringsToUTF8FileWithoutBOM(ExpandConstant('{app}\') + PackageList, Written, False);
+  if (GetArrayLength(Written) > 0) and RunsAsOtherAccount then
+    SuppressibleMsgBox('MoonRay was registered with Houdini for the account ' + GetUserNameString +
+      ', which Setup ran as.' + #13#10#13#10 + 'To use it from another account, copy moonray.json from ' + ExpandConstant('{app}\houdini\<version>') +
+      ' to the folder houdini<version>\packages in that account''s Documents.', mbInformation, MB_OK, IDOK);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -274,20 +406,13 @@ begin
   if CurStep = ssPostInstall then RegisterHoudini;
 end;
 
-{ removes the package files this installation wrote, if they still point at it }
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Written: TArrayOfString;
-  Text: String;
   I: Integer;
 begin
   if CurUninstallStep <> usUninstall then Exit;
   if not LoadStringsFromFile(ExpandConstant('{app}\') + PackageList, Written) then Exit;
-  for I := 0 to GetArrayLength(Written) - 1 do begin
-    if not ReadText(Written[I], Text) then Continue;
-    if Pos(ForwardSlashes(ExpandConstant('{app}')) + '/', Text) = 0 then Continue;
-    DeleteFile(Written[I]);
-    if FileExists(Written[I] + '.bak') then RenameFile(Written[I] + '.bak', Written[I]);
-  end;
+  for I := 0 to GetArrayLength(Written) - 1 do RemovePackage(Written[I]);
   DeleteFile(ExpandConstant('{app}\') + PackageList);
 end;

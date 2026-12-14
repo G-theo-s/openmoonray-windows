@@ -17,6 +17,7 @@
 #include <string.h>
 #include <time.h>
 
+#include <memory>
 #include <mutex>
 #include <unordered_map>
 
@@ -47,7 +48,7 @@ namespace winport_sem {
 struct Entry {
     volatile LONG* generation = nullptr; // shared by every process using the key
     LONG openedGeneration = -1;          // generation of the mutex below
-    HANDLE mutex = nullptr;
+    std::shared_ptr<void> mutex;         // shared with the threads waiting on it
 };
 
 // per-process state; handles stay open for the life of the process, as a System V set outlives its users
@@ -80,7 +81,7 @@ inline Entry* entry(int id)
 }
 
 // the mutex of the key's current generation (opened if needed); EIDRM if it was removed under us
-inline HANDLE current(int id)
+inline std::shared_ptr<void> current(int id)
 {
     std::lock_guard<std::mutex> lock(tableLock());
     Entry* e = entry(id);
@@ -90,8 +91,9 @@ inline HANDLE current(int id)
     if (!e->mutex) {
         char nm[80];
         mutexName(id, gen, nm, sizeof(nm));
-        e->mutex = ::OpenMutexA(SYNCHRONIZE | MUTEX_MODIFY_STATE, FALSE, nm);
-        if (!e->mutex) { errno = EINVAL; return nullptr; }
+        const HANDLE h = ::OpenMutexA(SYNCHRONIZE | MUTEX_MODIFY_STATE, FALSE, nm);
+        if (!h) { errno = EINVAL; return nullptr; }
+        e->mutex.reset(h, ::CloseHandle);
         e->openedGeneration = gen;
     }
     return e->mutex;
@@ -99,9 +101,9 @@ inline HANDLE current(int id)
 
 inline int lock(int id, DWORD ms)
 {
-    HANDLE h = current(id);
+    const std::shared_ptr<void> h = current(id);
     if (!h) return -1;
-    const DWORD r = ::WaitForSingleObject(h, ms);
+    const DWORD r = ::WaitForSingleObject(h.get(), ms);
     if (r == WAIT_OBJECT_0 || r == WAIT_ABANDONED) return 0; // abandoned: its owner died (SEM_UNDO)
     errno = (r == WAIT_TIMEOUT) ? EAGAIN : EINVAL;
     return -1;
@@ -109,9 +111,9 @@ inline int lock(int id, DWORD ms)
 
 inline int unlock(int id)
 {
-    HANDLE h = current(id);
+    const std::shared_ptr<void> h = current(id);
     if (!h) return -1;
-    if (!::ReleaseMutex(h)) { errno = EPERM; return -1; }
+    if (!::ReleaseMutex(h.get())) { errno = EPERM; return -1; }
     return 0;
 }
 
@@ -142,8 +144,7 @@ inline int semget(key_t key, int, int flags)
         h = ::OpenMutexA(SYNCHRONIZE | MUTEX_MODIFY_STATE, FALSE, nm);
         if (!h) { errno = ENOENT; return -1; }
     }
-    if (e->mutex) ::CloseHandle(e->mutex);
-    e->mutex = h;
+    e->mutex.reset(h, ::CloseHandle);
     e->openedGeneration = gen;
     return id;
 }
@@ -184,17 +185,17 @@ inline int semctl(int id, int, int cmd, ...)
         winport_sem::Entry* e = winport_sem::entry(id);
         if (!e) { errno = EINVAL; return -1; }
         ::InterlockedIncrement(e->generation); // the next semget creates a fresh semaphore
-        if (e->mutex) { ::CloseHandle(e->mutex); e->mutex = nullptr; }
+        e->mutex.reset();
         e->openedGeneration = -1;
         return 0;
     }
     case SETVAL:
         return 0; // a fresh semaphore is already the free binary lock (value 1), the only value set
     case GETVAL: {
-        HANDLE h = winport_sem::current(id);
+        const std::shared_ptr<void> h = winport_sem::current(id);
         if (!h) return -1;
-        if (::WaitForSingleObject(h, 0) == WAIT_TIMEOUT) return 0;
-        ::ReleaseMutex(h);
+        if (::WaitForSingleObject(h.get(), 0) == WAIT_TIMEOUT) return 0;
+        ::ReleaseMutex(h.get());
         return 1;
     }
     case IPC_STAT: {

@@ -30,7 +30,7 @@ if (-not (Test-Path $classes)) {
         $classes = $coredata
     } else {
         Write-Output "Building shader descriptions..."
-        & (Join-Path $omrRoot "bin\rdl2_json_exporter.exe") --out "$classes\" --sparse | Out-Null
+        & (Join-Path $omrRoot "bin\rdl2_json_exporter.exe") --out "$classes/" --sparse | Out-Null
         Write-Output "...done"
     }
 }

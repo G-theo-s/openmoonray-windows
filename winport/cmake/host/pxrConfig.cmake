@@ -40,9 +40,13 @@ endif()
 set(_pxr_only "${CMAKE_BINARY_DIR}/omr_host_pxr_include")
 if(NOT EXISTS "${_pxr_only}/pxr/pxr.h")
     file(MAKE_DIRECTORY "${_pxr_only}")
+    include(OMR_Platform)
     omr_create_dir_link("${OMR_HOST_PXR_INCLUDE}/pxr" "${_pxr_only}/pxr")
 endif()
 include_directories(BEFORE "${_pxr_only}")
+# Ahead of it, the compat headers: their pxr/base/arch/attributes.h extends the host's.
+get_filename_component(_compat "${CMAKE_CURRENT_LIST_DIR}/../../compat/include" ABSOLUTE)
+include_directories(BEFORE "${_compat}")
 
 add_library(omr_host_pxr_all INTERFACE IMPORTED GLOBAL)
 set(_pxr_names "")

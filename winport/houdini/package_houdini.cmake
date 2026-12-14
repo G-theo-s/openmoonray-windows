@@ -32,7 +32,7 @@ if(NOT rc EQUAL 0)
     message(FATAL_ERROR "rdl2_json_exporter failed (${rc})")
 endif()
 run_hython(generate_kit "${kitSrc}/kit/generate_moonray_kit.py" --classes "${WORK}/moonray_classes.json"
-    --template "${kitSrc}/otls/Vop__DW_MOONRAY__ConstantScalarMap__1.hda" --out "${WORK}/moonray_shaders.hda")
+    --template "${kitSrc}/kit/shader_template.hda" --out "${WORK}/moonray_shaders.hda")
 run_hython(generate_lops "${kitSrc}/kit/generate_moonray_lops.py" --classes "${WORK}/moonray_classes.json"
     --out "${WORK}/moonray_lops.hda")
 # generated in the build folder: Houdini keeps a backup per library edit next to it; only the libraries ship

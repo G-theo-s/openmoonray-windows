@@ -15,13 +15,16 @@ set(OMR_WINPORT "${OMR_SOURCE}/winport")
 
 set(HOUDINI_VERSION "" CACHE STRING "Houdini major.minor version to build for, e.g. 22.0")
 set(HOUDINI_INSTALL_DIR "" CACHE PATH "Houdini install folder (found from the registry when empty)")
-set(MOONRAY_ROOT "" CACHE PATH "The installed MoonRay core (CMakeWindowsPresets.json installs it)")
+set(MOONRAY_ROOT "" CACHE PATH "The installed MoonRay core (winport/core)")
 set(OMR_DEPS_ROOT "" CACHE PATH "The dependency install the core was built with")
 foreach(var HOUDINI_VERSION MOONRAY_ROOT OMR_DEPS_ROOT)
     if(NOT ${var})
         message(FATAL_ERROR "${var} is not set")
     endif()
 endforeach()
+if(MOONRAY_USE_OPTIX AND NOT EXISTS "$ENV{OPTIX_ROOT}/include/optix.h")
+    message(FATAL_ERROR "OPTIX_ROOT='$ENV{OPTIX_ROOT}' has no include/optix.h: set it to the OptiX SDK folder the core was built with")
+endif()
 
 # supported.json: the Houdini builds this release supports
 file(READ "${OMR_WINPORT}/supported.json" supported)

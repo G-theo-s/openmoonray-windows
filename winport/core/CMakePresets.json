@@ -1,0 +1,28 @@
+{
+    "version": 4,
+    "configurePresets": [
+        {
+            "name": "core",
+            "displayName": "MoonRay core for the installer (CPU and XPU)",
+            "generator": "Ninja",
+            "binaryDir": "$env{MOONRAY_WORK_ROOT}/build/core",
+            "cacheVariables": {
+                "MOONRAY_WORK_ROOT"   : "$env{MOONRAY_WORK_ROOT}",
+                "MOONRAY_PROFILE"     : "windows-vfx2026-xpu",
+                "CMAKE_INSTALL_PREFIX": "$env{MOONRAY_WORK_ROOT}/install/core"
+            }
+        },
+        {
+            "name": "core-cpu",
+            "displayName": "MoonRay core for the installer (CPU only, no CUDA)",
+            "inherits": "core",
+            "cacheVariables": {
+                "MOONRAY_PROFILE": "windows-vfx2026"
+            }
+        }
+    ],
+    "buildPresets": [
+        { "name": "core",     "configurePreset": "core" },
+        { "name": "core-cpu", "configurePreset": "core-cpu" }
+    ]
+}

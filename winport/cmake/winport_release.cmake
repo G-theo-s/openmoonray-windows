@@ -28,7 +28,7 @@ function(omr_winport_release_install)
     endif()
 
     # Qt for arras_render: the modules it links and the Windows platform and style plugins.
-    if(BUILD_QT_APPS AND Qt5_DIR)
+    if((BUILD_QT_APPS OR BUILD_ARRAS_RENDER) AND Qt5_DIR)
         get_filename_component(qtRoot "${Qt5_DIR}/../../.." ABSOLUTE)
         foreach(module Core Gui Widgets Script)
             install(FILES "${qtRoot}/bin/Qt5${module}.dll" DESTINATION bin)

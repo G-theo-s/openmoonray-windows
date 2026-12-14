@@ -28,7 +28,7 @@ if not exist "%OMR_ROOT%\shader_json" (
         set "MOONRAY_CLASS_PATH=%OMR_ROOT%\coredata"
     ) else (
         echo Building shader descriptions...
-        "%OMR_ROOT%\bin\rdl2_json_exporter.exe" --out "%OMR_ROOT%\shader_json\" --sparse >nul
+        "%OMR_ROOT%\bin\rdl2_json_exporter.exe" --out "%OMR_ROOT%\shader_json/" --sparse >nul
         echo ...done
     )
 )

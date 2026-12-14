@@ -16,6 +16,9 @@
 #include <string.h>
 #include <time.h>
 
+#include <map>
+#include <mutex>
+
 #define SHM_RDONLY 010000
 #define SHM_R 0400
 #define SHM_W 0200
@@ -39,11 +42,18 @@ inline void name(int id, char* out, size_t n)
 {
     snprintf(out, n, "Local\\moonray_shm_%08x", static_cast<unsigned>(id));
 }
-inline HANDLE& lastCreated(int id)
+// Handles created in this module keep their segments alive until IPC_RMID.
+inline void keep(int id, HANDLE handle)
 {
-    // Handles created in this module, indexed by a small hash; closed on IPC_RMID.
-    static HANDLE table[256] = {};
-    return table[static_cast<unsigned>(id) & 255u];
+    static std::mutex mutex;
+    static std::map<int, HANDLE> handles;
+    const std::lock_guard<std::mutex> lock(mutex);
+    const auto kept = handles.find(id);
+    if (kept != handles.end()) {
+        ::CloseHandle(kept->second);
+        handles.erase(kept);
+    }
+    if (handle) handles.emplace(id, handle);
 }
 // a positive id unique per process and call: 16 bits of process id, 15 bits of counter
 inline int freshId()
@@ -86,7 +96,7 @@ inline int shmget(key_t key, size_t size, int flags)
         *static_cast<uint64_t*>(header) = size;
         ::UnmapViewOfFile(header);
     }
-    winport_shm::lastCreated(id) = h;
+    winport_shm::keep(id, h);
     return id;
 }
 
@@ -112,8 +122,7 @@ inline int shmdt(const void* addr)
 inline int shmctl(int id, int cmd, struct shmid_ds* buf)
 {
     if (cmd == IPC_RMID) {
-        HANDLE& h = winport_shm::lastCreated(id);
-        if (h) { ::CloseHandle(h); h = nullptr; }
+        winport_shm::keep(id, nullptr);
         return 0;
     }
     if (cmd == IPC_STAT && buf) {

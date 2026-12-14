@@ -2,21 +2,21 @@
 # SPDX-License-Identifier: Apache-2.0
 <#
 .SYNOPSIS
-  Builds the Windows installer from an installed MoonRay (windows_build.md step 4), its Houdini packages
-  (step 5) and, optionally, MoonRay Tools: lays the files out as they install, checks them, then compiles
+  Builds the Windows installer from an installed MoonRay core (winport/core), its Houdini packages
+  (winport/houdini) and, optionally, MoonRay Tools: lays the files out as they install, checks them, then compiles
   moonray.iss with Inno Setup 6.3+.
 .EXAMPLE
-  winport\installer\stage.ps1 -Core C:\MoonRay\installs\openmoonray
-  # Houdini packages are read from C:\MoonRay\installs\houdini-<version>; the installer is written to
-  # C:\MoonRay\installer
+  winport\installer\stage.ps1 -Core C:\moonray-work\install\core
+  # Houdini packages are read from C:\moonray-work\install\houdini-<version>; the installer is written to
+  # C:\moonray-work\installer
 .EXAMPLE
-  winport\installer\stage.ps1 -Core C:\MoonRay\installs\openmoonray -Tools C:\MoonRay\tools -Standalone C:\MoonRay\installs\standalone
+  winport\installer\stage.ps1 -Core C:\moonray-work\install\core -Tools C:\moonray-work\tools -Standalone C:\moonray-work\install\standalone
   # -Tools: the MoonRay Tools packages, installed with pip install --no-deps --target (see its README);
   # -Standalone: the standalone Hydra layer (winport/standalone) that MoonRay Lookdev runs on
 .EXAMPLE
-  winport\installer\stage.ps1 -Core C:\MoonRay\installs\openmoonray -LicenseSources C:\MoonRay\build-deps\src
-  # -LicenseSources: where the dependency sources were unpacked (building/Windows: <build>\src; the standalone
-  # layer: <build>\<name>-prefix\src), so each one's license text goes in the install's licenses folder
+  winport\installer\stage.ps1 -Core C:\moonray-work\install\core -LicenseSources C:\moonray-work\src\windows-vfx2026-xpu
+  # -LicenseSources: where the dependency sources were unpacked (the superbuild: <work root>\src\<profile>; the
+  # standalone layer: <build>\<name>-prefix\src), so each one's license text goes in the install's licenses folder
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Core,
@@ -40,7 +40,7 @@ $stage = Join-Path $Out "stage"
 $app = Join-Path $stage "app"
 
 function Copy-Tree([string]$from, [string]$to, [string[]]$exclude = @()) {
-    & robocopy.exe $from $to /E /NFL /NDL /NJH /NJS /NP @exclude | Out-Null
+    & robocopy.exe $from $to /E /NFL /NDL /NJH /NJS /NP @exclude /XD CMakeFiles | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "copying $from to $to failed (robocopy $LASTEXITCODE)" }
     $global:LASTEXITCODE = 0   # 1 to 7 mean files were copied
 }
@@ -48,14 +48,20 @@ function Copy-Tree([string]$from, [string]$to, [string[]]$exclude = @()) {
 if (Test-Path $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
 New-Item -ItemType Directory -Force $app | Out-Null
 Write-Host "core: $Core"
-Copy-Tree $Core $app
+Copy-Tree $Core $app @("/XD", "$Core\scripts\Rocky9", "$Core\scripts\macOS", "__pycache__", "/XF", "setup.sh", "*.pyc", "breakpadProcess*")   # no Linux and macOS tools
+# the CMake package files give the build's own log4cplus folder; its headers are not part of an install
+foreach ($targets in Get-ChildItem "$app\lib\cmake" -Recurse -Filter "*Targets.cmake") {
+    $text = [IO.File]::ReadAllText($targets.FullName)
+    $portable = [regex]::Replace($text, '(?<=["; ])[A-Za-z]:/[^;"]*;', '')
+    if ($portable -ne $text) { [IO.File]::WriteAllText($targets.FullName, $portable) }
+}
 Copy-Item "$source\LICENSE" "$app\LICENSE"
 Copy-Item "$source\THIRD-PARTY.md" "$app\THIRD-PARTY.md"
 Copy-Item "$winport\THIRD-PARTY.md" "$app\THIRD-PARTY-WINDOWS.md"
 
 # Houdini packages: the installer fills in the two install paths of moonray.json, and the Houdini whose
 # hython runs usd_mipmap_images
-$components = @(); $files = @(); $versions = @()
+$components = @(); $files = @(); $stale = @(); $versions = @()
 foreach ($h in $supported.houdini) {
     $from = $HoudiniPattern -f $h.version
     if (-not (Test-Path "$from\moonray.json")) { Write-Warning "no Houdini $($h.version) package in ${from}: left out"; continue }
@@ -83,6 +89,7 @@ foreach ($h in $supported.houdini) {
     $id = "v" + $h.version.Replace(".", "_")
     $components += "Name: `"houdini\$id`"; Description: `"Houdini $($h.version) ($($h.min_build) or later)`"; Types: full"
     $files += "Source: `"$to\*`"; DestDir: `"{app}\houdini\$($h.version)`"; Components: houdini\$id; Check: HoudiniFound('$($h.version)'); Flags: ignoreversion recursesubdirs createallsubdirs"
+    $stale += "Type: filesandordirs; Name: `"{app}\houdini\$($h.version)`"; Check: IsUpgrade"
     $versions += "$($h.version)=$($h.min_build)"
 }
 
@@ -111,6 +118,13 @@ if ($Tools) {
         $to = if ($p.Name -match $renderItems) { $render } else { $lookdev }
         Copy-Tree $p.FullName (Join-Path $to "python\lib\python3.13\$($p.Name)") $skip
     }
+    # of Qt, what the tools load: the package also has Qt's developer tools and modules under the GPL alone
+    $qt = "$render\python\lib\python3.13\PySide6"
+    $qtModules = "Core|Gui|OpenGL|OpenGLWidgets|PrintSupport|Svg|SvgWidgets|UiTools|Widgets|Xml"
+    Get-ChildItem $qt | Where-Object { $_.Name -notmatch "^(Qt6?($qtModules)\.(dll|pyd)|pyside6\.abi3\.dll|(msvcp|vcruntime)140.*\.dll|_.*\.py|plugins|support)$" } |
+        Remove-Item -Recurse -Force
+    Get-ChildItem "$qt\plugins" | Where-Object { $_.Name -notmatch '^(iconengines|imageformats|platforms|styles)$' } | Remove-Item -Recurse -Force
+    Remove-Item "$qt\plugins\imageformats\qpdf.dll" -ErrorAction SilentlyContinue
     Write-Launcher "$render\bin\moonray_render.cmd" "moonray_render"
     $roots += $render
     $toolComponents += "render"
@@ -124,6 +138,8 @@ if ($Tools) {
             "$Standalone\python\bin", "/XF", "*.pyc", "*.cmake", "*.lib", "direct_url.json", "RECORD", "INSTALLER", "REQUESTED")
         Get-ChildItem "$lookdev\standalone\python" -Directory -Filter "*.dist-info" |
             Where-Object { $_.Name -match '^(PySide6|shiboken6)' } | Remove-Item -Recurse -Force
+        # GLUT and GLE, which PyOpenGL's Windows wheel adds and nothing here uses
+        Remove-Item "$lookdev\standalone\python\OpenGL\DLLS" -Recurse -Force -ErrorAction SilentlyContinue
         # USD's Python command-line scripts start with the build's interpreter path; MoonRay Lookdev does not use them
         foreach ($script in Get-ChildItem "$lookdev\standalone\bin" -File | Where-Object { $_.Extension -eq "" }) {
             $head = [IO.File]::ReadAllText($script.FullName).Substring(0, 2)
@@ -150,6 +166,7 @@ function Add-License([string]$name, [string[]]$paths) {
 if (-not $LicenseSources) { Write-Warning "no -LicenseSources: the installer will carry no dependency license texts" }
 foreach ($dir in $LicenseSources | ForEach-Object { Get-ChildItem $_ -Directory } | Where-Object { $_.Name -notmatch '-(stamp|build|tmp)$' }) {
     $found = @(Get-ChildItem $dir.FullName -File | Where-Object { $_.Name -match $licenseFile })
+    if (-not $found) { $found = @(Get-ChildItem "$($dir.FullName)\LICENSES" -File -ErrorAction SilentlyContinue) }
     if ($found) { Add-License $dir.Name $found.FullName; continue }
     $luaH = Join-Path $dir.FullName "src\lua.h"
     if (-not (Test-Path $luaH)) { Write-Warning "no license text in $($dir.FullName)"; continue }
@@ -159,6 +176,28 @@ foreach ($dir in $LicenseSources | ForEach-Object { Get-ChildItem $_ -Directory 
     New-Item -ItemType Directory -Force "$licenses\$($dir.Name)" | Out-Null
     [IO.File]::WriteAllText("$licenses\$($dir.Name)\LICENSE", ([regex]::Replace($notice, '(?m)^\s*\* ?', "") + "`r`n"))
 }
+# the libraries those dependencies carry or download themselves, from a superbuild's source folder
+# (<work root>\src\<profile>) and its build folder (<work root>\build\<profile>\work)
+$carried = [ordered]@{
+    "yaml-cpp"   = "opencolorio\ext\build\yaml-cpp\src\yaml-cpp_install"
+    "pystring"   = "opencolorio\ext\build\pystring\src\pystring_install"
+    "minizip-ng" = "opencolorio\ext\build\libminizip-ng\src\minizip-ng_install"
+    "libwebp"    = "openimageio\deps\WebP"
+    "robin-map"  = "openimageio\deps\Robinmap"
+    "openjph"    = "openexr\external\OpenJPH"
+    "libdeflate" = "openexr\external\deflate"
+    "onednn"     = "oidn\external\mkl-dnn"
+}
+foreach ($sources in $LicenseSources | Where-Object { Test-Path "$_\openusd" }) {
+    $sources = (Resolve-Path $sources).Path
+    $built = Join-Path (Split-Path (Split-Path $sources)) "build\$(Split-Path $sources -Leaf)\work"
+    foreach ($name in $carried.Keys) {
+        $found = @("$sources\$($carried[$name])", "$built\$($carried[$name])" | Where-Object { Test-Path $_ } |
+            Get-ChildItem -File | Where-Object { $_.Name -match $licenseFile })
+        if ($found) { Add-License $name $found.FullName } else { Write-Warning "no license text for $name" }
+    }
+}
+if (Test-Path "$app\bin\moonray_gui.exe") { Add-License "imgui" "$PSScriptRoot\licenses\imgui.txt" }
 # Qt 5 (arras_render) and PySide6 (MoonRay Tools), used under the LGPL 3, which builds on the GPL 3
 Add-License "Qt" @("$PSScriptRoot\licenses\LGPL-3.0.txt", "$PSScriptRoot\licenses\GPL-3.0.txt")
 if (Test-Path "$app\python\runtime\LICENSE.txt") { Add-License "Python" "$app\python\runtime\LICENSE.txt" }
@@ -181,7 +220,7 @@ $latin1 = [Text.Encoding]::GetEncoding(28591)
 $private = @($env:USERPROFILE, "\Users\$env:USERNAME\", "/Users/$env:USERNAME/") | Where-Object { $_ }
 $buildPaths = @($Core, $Core.Replace("\", "/")) + @($supported.houdini | ForEach-Object { $p = $HoudiniPattern -f $_.version; $p; $p.Replace("\", "/") })
 $buildPaths += @($Tools, $Standalone) | Where-Object { $_ } | ForEach-Object { $_; $_.Replace("\", "/") }
-$textTypes = '\.(json|in|cmd|bat|ps1|py|txt|cfg|pth|usda|sessiondef|xml|ini|lua|rdla|md|mtlx)$'
+$textTypes = '\.(json|in|cmake|sh|cmd|bat|ps1|py|txt|cfg|pth|usda|sessiondef|xml|ini|lua|rdla|md|mtlx)$'
 $problems = @()
 foreach ($f in $roots | ForEach-Object { Get-ChildItem $_ -Recurse -File }) {
     $bytes = [IO.File]::ReadAllBytes($f.FullName)
@@ -206,7 +245,7 @@ $appVersion = $supported.moonray.TrimStart("v") + ".$($supported.port_release)"
 [IO.File]::WriteAllText("$stage\houdini.iss", (@(
     "[Components]"
     "Name: `"houdini`"; Description: `"Houdini integration`"; Types: full"
-) + $components + @("", "[Files]") + $files + @(
+) + $components + @("", "[InstallDelete]") + $stale + @("", "[Files]") + $files + @(
     ""
     "[Code]"
     "function HoudiniVersions: String;"
@@ -247,11 +286,10 @@ if ($toolComponents) {
         "Root: HKA; Subkey: `"Software\Classes\MoonRay.Scene`"; ValueType: string; ValueData: `"MoonRay scene`"; Components: tools\render; Flags: uninsdeletekey"
         "Root: HKA; Subkey: `"Software\Classes\MoonRay.Scene\shell\open`"; ValueType: string; ValueName: `"FriendlyAppName`"; ValueData: `"MoonRay Render`"; Components: tools\render"
         "Root: HKA; Subkey: `"Software\Classes\MoonRay.Scene\shell\open\command`"; ValueType: string; ValueData: `"`"`"{app}\python\runtime\pythonw.exe`"`" -m moonray_render `"`"%1`"`"`"; Components: tools\render"
-        "Root: HKA; Subkey: `"Software\Classes\.rdla\OpenWithProgids`"; ValueType: string; ValueName: `"MoonRay.Scene`"; ValueData: `"`"; Components: tools\render; Flags: uninsdeletevalue"
-        "Root: HKA; Subkey: `"Software\Classes\.rdlb\OpenWithProgids`"; ValueType: string; ValueName: `"MoonRay.Scene`"; ValueData: `"`"; Components: tools\render; Flags: uninsdeletevalue"
-        ""
-        "[UninstallDelete]"
-        "Type: filesandordirs; Name: `"{app}\standalone`""
+        "Root: HKA; Subkey: `"Software\Classes\.rdla`"; Components: tools\render; Flags: uninsdeletekeyifempty"
+        "Root: HKA; Subkey: `"Software\Classes\.rdla\OpenWithProgids`"; ValueType: string; ValueName: `"MoonRay.Scene`"; ValueData: `"`"; Components: tools\render; Flags: uninsdeletevalue uninsdeletekeyifempty"
+        "Root: HKA; Subkey: `"Software\Classes\.rdlb`"; Components: tools\render; Flags: uninsdeletekeyifempty"
+        "Root: HKA; Subkey: `"Software\Classes\.rdlb\OpenWithProgids`"; ValueType: string; ValueName: `"MoonRay.Scene`"; ValueData: `"`"; Components: tools\render; Flags: uninsdeletevalue uninsdeletekeyifempty"
     )
 }
 [IO.File]::WriteAllText("$stage\tools.iss", ($toolsIss -join "`r`n") + "`r`n")

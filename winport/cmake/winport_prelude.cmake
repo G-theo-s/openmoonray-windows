@@ -5,39 +5,6 @@
 include_guard(GLOBAL)
 set(OMR_WINPORT_CMAKE_DIR "${CMAKE_CURRENT_LIST_DIR}")
 
-# Directory links: upstream uses file(CREATE_LINK ... SYMBOLIC), which needs a privilege (or Developer
-# Mode) on Windows. Junctions need neither. Upstream call sites are switched to this by a one-line patch.
-function(omr_create_dir_link target link)
-    if(WIN32)
-        get_filename_component(linkDir "${link}" DIRECTORY)
-        get_filename_component(resolved "${target}" ABSOLUTE BASE_DIR "${linkDir}")
-        file(MAKE_DIRECTORY "${resolved}")
-        if(EXISTS "${link}" OR IS_SYMLINK "${link}")
-            file(REMOVE "${link}")
-            if(IS_DIRECTORY "${link}")
-                execute_process(COMMAND cmd /c rmdir "${link}")
-            endif()
-        endif()
-        file(TO_NATIVE_PATH "${link}" nlink)
-        file(TO_NATIVE_PATH "${resolved}" ntarget)
-        execute_process(COMMAND cmd /c mklink /J "${nlink}" "${ntarget}"
-                        RESULT_VARIABLE rc OUTPUT_QUIET ERROR_VARIABLE err)
-        if(NOT rc EQUAL 0)
-            message(FATAL_ERROR "omr_create_dir_link: junction ${link} -> ${resolved} failed: ${err}")
-        endif()
-    else()
-        file(CREATE_LINK "${target}" "${link}" SYMBOLIC)
-    endif()
-endfunction()
-
-# Upstream sets ISPC_HEADER_DIRECTORY to "/<dir relative to CMAKE_BINARY_DIR>"; on Windows a leading
-# "/" means the drive root. Patch 0003 prefixes it with this root (empty = upstream behaviour).
-if(WIN32)
-    set(OMR_ISPC_HEADER_ROOT "${CMAKE_BINARY_DIR}")
-else()
-    set(OMR_ISPC_HEADER_ROOT "")
-endif()
-
 if(WIN32)
     # Windows headers: no min/max macros, lean, no CRT deprecation noise; target Windows 10+.
     # _HAS_AUTO_PTR_ETC: keep auto_ptr/random_shuffle/unary_function in MSVC's C++17 STL, as upstream
@@ -129,7 +96,7 @@ if(WIN32)
     cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _omr_test_layout "${CMAKE_SOURCE_DIR}")
     # The MaterialX colour transforms have object paths of up to 223 characters below the build folder.
     # ISPC opens them within the 260-character limit unless Windows long paths are enabled and the ISPC
-    # executable declares long-path support (building/Windows adds that declaration).
+    # executable declares long-path support (the superbuild adds that declaration).
     string(LENGTH "${CMAKE_BINARY_DIR}" _omr_build_dir_length)
     if(BUILD_MATERIALX_SHADERS AND _omr_build_dir_length GREATER 35)
         cmake_host_system_information(RESULT _omr_long_paths QUERY WINDOWS_REGISTRY
@@ -141,10 +108,10 @@ if(WIN32)
         if(NOT (_omr_long_paths EQUAL 1 AND _omr_ispc_long_paths))
             message(FATAL_ERROR "The build folder path is ${_omr_build_dir_length} characters long; with "
                 "BUILD_MATERIALX_SHADERS it must be 35 or fewer (for example C:/MoonRay/build), or enable "
-                "Windows long paths (LongPathsEnabled) and use the ISPC from building/Windows: ${CMAKE_BINARY_DIR}")
+                "Windows long paths (LongPathsEnabled) and use the superbuild's ISPC: ${CMAKE_BINARY_DIR}")
         endif()
     endif()
-    # A whole-tree build (CMakeWindowsPresets.json) also installs what the tree needs to run on its own.
+    # The installer's core (winport/core) also installs what the tree needs to run on its own.
     if(OMR_WINPORT_RELEASE)
         include("${CMAKE_CURRENT_LIST_DIR}/winport_release.cmake")
         cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL omr_winport_release_install)
